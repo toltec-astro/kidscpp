@@ -2,7 +2,7 @@ find_package(GTest CONFIG REQUIRED)
 
 include(GoogleTest)
 
-foreach(_name toltec_timestream welch solver)
+foreach(_name toltec_timestream welch solver reduction reduction_io conformance)
     add_executable("kids_test_${_name}" "test_${_name}.cpp")
     target_link_libraries(
         "kids_test_${_name}"
@@ -12,11 +12,20 @@ foreach(_name toltec_timestream welch solver)
     gtest_discover_tests(
         "kids_test_${_name}"
         TEST_PREFIX "kidscpp::"
+        DISCOVERY_TIMEOUT 30
         PROPERTIES
             ENVIRONMENT
                 "TOLTECA_TEST_DATA_ROOT=${TOLTECA_TEST_DATA_ROOT}"
     )
 endforeach()
+target_compile_definitions(kids_test_conformance PRIVATE KIDS_CONFORMANCE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/conformance/v1.yaml")
+target_compile_definitions(kids_test_conformance PRIVATE KIDS_ACQUISITION_CONFORMANCE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/conformance/acquisition-v1.yaml")
+
+target_link_libraries(kids_test_reduction_io PRIVATE kids::workflow)
+if(KIDS_BUILD_CLI)
+    add_dependencies(kids_test_reduction_io kidscpp)
+    target_compile_definitions(kids_test_reduction_io PRIVATE KIDS_CLI_PATH="$<TARGET_FILE:kidscpp>")
+endif()
 
 target_compile_definitions(
     kids_test_toltec_timestream

@@ -3,6 +3,7 @@
 #include "../core/kidsdata.h"
 #include <tula/config/flatconfig.h>
 #include <tula/nc.h>
+#include <kids/reduction/timestream.h>
 
 namespace kids {
 
@@ -24,9 +25,14 @@ struct TimeStreamSolver {
 
 struct TimeStreamSolverResult {
 
-	TimeStreamSolverResult(const TimeStreamSolver::RawTimeStreamData& data_): data(data_) {}
+    explicit TimeStreamSolverResult(const TimeStreamSolver::RawTimeStreamData &data_)
+        : data(static_cast<const KidsDataBase<KidsDataKind::RawTimeStream> &>(data_)) {}
 
-    const TimeStreamSolver::RawTimeStreamData& data;
+    // Own serialization context without copying or borrowing the I/Q matrices.
+    KidsDataBase<KidsDataKind::RawTimeStream> data;
+    reduction::Mask flags;
+    reduction::Calibration calibration;
+    Eigen::Array<std::uint8_t, Eigen::Dynamic, 1> calibration_flags;
     TimeStreamSolver::SolvedTimeStreamData data_out{};
     using RMatrixXd =
         Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;

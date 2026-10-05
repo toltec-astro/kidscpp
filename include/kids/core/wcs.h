@@ -95,7 +95,7 @@ struct Axis : FrameBase<Derived> {
     static constexpr index_t frame_dimension = 1;
 
     // WCS impl
-    auto array_index_to_world_values(index_t i) const -> const auto & {
+    auto array_index_to_world_values(index_t i) const {
         if constexpr (coords_kind == CoordsKind::Scalar) {
             return derived().data.coeff(i);
         } else if constexpr (coords_kind == CoordsKind::Row) {
@@ -142,7 +142,8 @@ struct Frame2D : FrameBase<Derived> {
     using Base::derived;
 
     // FrameBase impl
-    static constexpr index_t dimension = 2;
+    static constexpr index_t frame_dimension = 2;
+    static constexpr index_t dimension = frame_dimension;
 
     auto array_index_to_world_values(index_t i, index_t j) const {
         return std::make_tuple(

@@ -25,10 +25,14 @@ class Kidscpp(CMakePackage):
         default=True,
         description="Enable OpenMP in the transitive Tula performance layer",
     )
+    variant("cli", default=True, description="Build the standalone Kidscpp command")
 
     depends_on("cmake@3.25:", type="build")
     depends_on("cxx", type="build")
     depends_on("tula-cmake@3.2.0", type="build")
+    depends_on("eigen@3.4:", type=("build", "link"))
+    depends_on("netcdf-c", type=("build", "link"))
+    depends_on("cli11@2.4:", when="+cli", type="build")
     depends_on(
         "tula@3.1.0+ecsv+netcdf+enum+grppi+openmp",
         when="+openmp",
@@ -45,6 +49,7 @@ class Kidscpp(CMakePackage):
         """Enable native tests only when Spack requests package testing."""
         return [
             self.define("KIDS_BUILD_TESTS", self.run_tests),
+            self.define_from_variant("KIDS_BUILD_CLI", "cli"),
             self.define("KIDSCPP_PACKAGE_SPEC", str(self.spec)),
             self.define("KIDSCPP_DAG_HASH", self.spec.dag_hash()),
         ]

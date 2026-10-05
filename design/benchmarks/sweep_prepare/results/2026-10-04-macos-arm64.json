@@ -1,0 +1,5655 @@
+{
+  "created_utc": "2026-10-05T02:39:16.268391+00:00",
+  "scope": "Sweep preparation only; no fitting/checker/finder/output publication or acquisition readiness",
+  "corpus_note": "11 ROACHs from observation 110248; ROACHs 5 and 10 absent. Two additional ROACH-0 sweeps substitute for a 13-file contention probe.",
+  "representative": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+  "thread_environment": {
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "NUMEXPR_NUM_THREADS": "1"
+  },
+  "cache": "warm OS file cache",
+  "rss_note": "sum of individual process peak RSS; not simultaneous aggregate physical memory",
+  "rss_unit": "bytes",
+  "host": {
+    "platform": "macOS-26.5.2-arm64-arm-64bit-Mach-O",
+    "logical_cpus": 12
+  },
+  "config": {
+    "fresh_runs": 7,
+    "warm_sessions": 3,
+    "warm_repeats": 6,
+    "bursts": 5,
+    "schedule_seed": 20261004
+  },
+  "build": {
+    "command": [
+      "c++",
+      "-std=c++23",
+      "-O3",
+      "-DNDEBUG",
+      "-DEIGEN_DONT_PARALLELIZE",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-I/opt/homebrew/Cellar/eigen/5.0.1/include/eigen3",
+      "-I/opt/homebrew/Cellar/netcdf/4.9.3/include",
+      "/Users/ma/Codes/toltec/dev_toltec/cpp/kidscpp/design/benchmarks/sweep_prepare/native.cpp",
+      "-L/opt/homebrew/Cellar/netcdf/4.9.3/lib",
+      "-lnetcdf",
+      "-o",
+      "/Users/ma/Codes/toltec/dev_toltec/cpp/kidscpp/design/benchmarks/sweep_prepare/build/native"
+    ],
+    "eigen": "5.0.1",
+    "netcdf": "4.9.3",
+    "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)\nTarget: arm64-apple-darwin25.5.0\nThread model: posix\nInstalledDir: /Library/Developer/CommandLineTools/usr/bin\n"
+  },
+  "files": [
+    {
+      "path": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec0/toltec0_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "bytes": 18067648,
+      "sha256": "0115fe889f544290b4dc2d49eec9006e2f449e38ea9a8d6efe15054e7fb3ca4e"
+    },
+    {
+      "path": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec1/toltec1_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "bytes": 13863208,
+      "sha256": "44575a2d5d91cb54d53a60e6efb925f52f1d9343387f9e30b87bf3cfa113d1ca"
+    },
+    {
+      "path": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec2/toltec2_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "bytes": 14835640,
+      "sha256": "2f44355512ccecd910233675226bafcd399c4e8f855ad1c3e4aa29ae95aeac3c"
+    },
+    {
+      "path": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec3/toltec3_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "bytes": 15521752,
+      "sha256": "567334e1af915c6a0d27caf9d6a070505f2aac540d9be8868f791d3e1b872328"
+    },
+    {
+      "path": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec4/toltec4_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "bytes": 14921360,
+      "sha256": "5db954476aa026564ec65c40b897a2ed9c7e252b3e2a5e77a1828ab46341dff2"
+    },
+    {
+      "path": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec6/toltec6_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "bytes": 7719184,
+      "sha256": "8df139591051d2b3a247eede45f3ec1add3776df8de0a17e469a5f406f6e4a26"
+    },
+    {
+      "path": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec7/toltec7_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "bytes": 13036736,
+      "sha256": "99d1965512fca06c682bec8d20e86ba10dbc10c98606a1fd96e9a93e2f843c52"
+    },
+    {
+      "path": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec8/toltec8_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "bytes": 10348432,
+      "sha256": "75484b722717adbc8450603531b183705a91a23862f395cc11af8e1805eeba13"
+    },
+    {
+      "path": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec9/toltec9_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "bytes": 11463240,
+      "sha256": "323419ecc5f680292065ac9c096f59d1638e637ba7912dc6380b2eae80d7c0b4"
+    },
+    {
+      "path": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec11/toltec11_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "bytes": 11634008,
+      "sha256": "ef93d1dfb2533208baa71c94b0191643e77c3d62db6a2335a28a41fcbb8f92b1"
+    },
+    {
+      "path": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec12/toltec12_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "bytes": 12864464,
+      "sha256": "d5f48a4645624b2d46bd7eb415a04d889da5f19424bd045812608a0388181828"
+    },
+    {
+      "path": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "bytes": 18264744,
+      "sha256": "2e20d167a10377e1170c35c9db781c564861112105a09a6a00f3b6a74c53291f"
+    },
+    {
+      "path": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145606_000_0001_2025_10_31_09_22_14_targsweep.nc",
+      "bytes": 9663992,
+      "sha256": "7df0e0511b89d4360aaf10fd435fb5ded2e93716e51538ed0f577b4a4959389b"
+    }
+  ],
+  "source_sha256": {
+    "/Users/ma/Codes/toltec/dev_toltec/cpp/kidscpp/design/benchmarks/sweep_prepare/build.py": "e2709ec2020132914dfe8b6aba3d05af9965a335b4b671525bc181353437824d",
+    "/Users/ma/Codes/toltec/dev_toltec/cpp/kidscpp/design/benchmarks/sweep_prepare/python_worker.py": "f936435fbca2a5b0ce79a94de6dc96785f7155638f3d74f3dce3503f69cbcc0b",
+    "/Users/ma/Codes/toltec/dev_toltec/cpp/kidscpp/design/benchmarks/sweep_prepare/run.py": "f7cd8e918322c9401300d3c97e7f0750ebc39992689c572e231150dc058e6f9c",
+    "/Users/ma/Codes/toltec/dev_toltec/cpp/kidscpp/design/benchmarks/sweep_prepare/native.cpp": "cc9b2c7d5cd50caf2506147245a3a1a925a0bcc485cd6a75e5adb9fa143b9f50",
+    "/Users/ma/Codes/toltec/dev_toltec/python/tolteca/src/tolteca_datamodels/toltec/kids/sweep.py": "8475a6191cdaedeba10ddc515ab1f351433eca5c10d206e454f3581d50d4c54e",
+    "/Users/ma/Codes/toltec/dev_toltec/python/tolteca/src/tolteca_datamodels/toltec/kids/blocks.py": "e73f76953e25025db89610da7a67e705ed05fa22b6f074b5dab455574f89cdee",
+    "/Users/ma/Codes/toltec/dev_toltec/python/tolteca/src/tolteca_datamodels/toltec/kids/core.py": "8b06102d5a7707fe5b9dc1f18542381399dd788846f3f78f14b954af62c6924e"
+  },
+  "validation": [
+    {
+      "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec0/toltec0_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "shape": [
+        2,
+        626,
+        177
+      ],
+      "samples": 3540,
+      "values_checked": 1108728,
+      "max_absolute_errors": {
+        "I": 0.0,
+        "Q": 0.0,
+        "unc_I": 0.0,
+        "unc_Q": 0.0,
+        "frequency": 0.0
+      }
+    },
+    {
+      "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec1/toltec1_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "shape": [
+        2,
+        479,
+        177
+      ],
+      "samples": 3540,
+      "values_checked": 848538,
+      "max_absolute_errors": {
+        "I": 0.0,
+        "Q": 0.0,
+        "unc_I": 0.0,
+        "unc_Q": 0.0,
+        "frequency": 0.0
+      }
+    },
+    {
+      "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec2/toltec2_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "shape": [
+        2,
+        513,
+        177
+      ],
+      "samples": 3540,
+      "values_checked": 908718,
+      "max_absolute_errors": {
+        "I": 0.0,
+        "Q": 0.0,
+        "unc_I": 0.0,
+        "unc_Q": 0.0,
+        "frequency": 0.0
+      }
+    },
+    {
+      "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec3/toltec3_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "shape": [
+        2,
+        537,
+        177
+      ],
+      "samples": 3540,
+      "values_checked": 951198,
+      "max_absolute_errors": {
+        "I": 0.0,
+        "Q": 0.0,
+        "unc_I": 0.0,
+        "unc_Q": 0.0,
+        "frequency": 0.0
+      }
+    },
+    {
+      "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec4/toltec4_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "shape": [
+        2,
+        516,
+        177
+      ],
+      "samples": 3540,
+      "values_checked": 914028,
+      "max_absolute_errors": {
+        "I": 0.0,
+        "Q": 0.0,
+        "unc_I": 0.0,
+        "unc_Q": 0.0,
+        "frequency": 0.0
+      }
+    },
+    {
+      "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec6/toltec6_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "shape": [
+        2,
+        264,
+        177
+      ],
+      "samples": 3540,
+      "values_checked": 467988,
+      "max_absolute_errors": {
+        "I": 0.0,
+        "Q": 0.0,
+        "unc_I": 0.0,
+        "unc_Q": 0.0,
+        "frequency": 0.0
+      }
+    },
+    {
+      "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec7/toltec7_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "shape": [
+        2,
+        450,
+        177
+      ],
+      "samples": 3540,
+      "values_checked": 797208,
+      "max_absolute_errors": {
+        "I": 0.0,
+        "Q": 0.0,
+        "unc_I": 0.0,
+        "unc_Q": 0.0,
+        "frequency": 0.0
+      }
+    },
+    {
+      "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec8/toltec8_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "shape": [
+        2,
+        356,
+        177
+      ],
+      "samples": 3540,
+      "values_checked": 630828,
+      "max_absolute_errors": {
+        "I": 0.0,
+        "Q": 0.0,
+        "unc_I": 0.0,
+        "unc_Q": 0.0,
+        "frequency": 0.0
+      }
+    },
+    {
+      "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec9/toltec9_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "shape": [
+        2,
+        395,
+        177
+      ],
+      "samples": 3540,
+      "values_checked": 699858,
+      "max_absolute_errors": {
+        "I": 0.0,
+        "Q": 0.0,
+        "unc_I": 0.0,
+        "unc_Q": 0.0,
+        "frequency": 0.0
+      }
+    },
+    {
+      "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec11/toltec11_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "shape": [
+        2,
+        401,
+        177
+      ],
+      "samples": 3540,
+      "values_checked": 710478,
+      "max_absolute_errors": {
+        "I": 0.0,
+        "Q": 0.0,
+        "unc_I": 0.0,
+        "unc_Q": 0.0,
+        "frequency": 0.0
+      }
+    },
+    {
+      "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec12/toltec12_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "shape": [
+        2,
+        444,
+        177
+      ],
+      "samples": 3540,
+      "values_checked": 786588,
+      "max_absolute_errors": {
+        "I": 0.0,
+        "Q": 0.0,
+        "unc_I": 0.0,
+        "unc_Q": 0.0,
+        "frequency": 0.0
+      }
+    },
+    {
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "values_checked": 1119348,
+      "max_absolute_errors": {
+        "I": 0.0,
+        "Q": 0.0,
+        "unc_I": 0.0,
+        "unc_Q": 0.0,
+        "frequency": 0.0
+      }
+    },
+    {
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145606_000_0001_2025_10_31_09_22_14_targsweep.nc",
+      "shape": [
+        1,
+        668,
+        177
+      ],
+      "samples": 1770,
+      "values_checked": 591534,
+      "max_absolute_errors": {
+        "I": 0.0,
+        "Q": 0.0,
+        "unc_I": 0.0,
+        "unc_Q": 0.0,
+        "frequency": 0.0
+      }
+    }
+  ],
+  "summary": {
+    "tolteca": {
+      "fresh_process_ms": {
+        "n": 7,
+        "median": 1997.0560828223825,
+        "min": 1970.6609155982733,
+        "max": 2003.4662084653974,
+        "q25": 1978.7839595228434,
+        "q75": 2001.4413753524423
+      },
+      "fresh_phases_ms": {
+        "open_ms": {
+          "n": 7,
+          "median": 3.5858331248164177,
+          "min": 3.315083682537079,
+          "max": 7.07379262894392,
+          "q25": 3.3652503043413162,
+          "q75": 3.854917362332344
+        },
+        "materialize_ms": {
+          "n": 7,
+          "median": 0.00024959444999694824,
+          "min": 4.190951585769653e-05,
+          "max": 0.0006249174475669861,
+          "q25": 0.00016670674085617065,
+          "q75": 0.00029243528842926025
+        },
+        "reduce_ms": {
+          "n": 7,
+          "median": 68.79445817321539,
+          "min": 67.47479178011417,
+          "max": 74.22858290374279,
+          "q25": 68.12345795333385,
+          "q75": 71.78254146128893
+        },
+        "handoff_ms": {
+          "n": 7,
+          "median": 0.7628751918673515,
+          "min": 0.6633326411247253,
+          "max": 0.9739156812429428,
+          "q25": 0.7467493414878845,
+          "q75": 0.8231671527028084
+        },
+        "total_ms": {
+          "n": 7,
+          "median": 73.40029161423445,
+          "min": 72.0351655036211,
+          "max": 78.41716706752777,
+          "q25": 72.79625069350004,
+          "q75": 75.9680001065135
+        }
+      },
+      "import_ms": {
+        "n": 7,
+        "median": 1714.7959992289543,
+        "min": 1689.808750525117,
+        "max": 1727.254208177328,
+        "q25": 1694.925207644701,
+        "q75": 1720.7603752613068
+      },
+      "resident_phases_ms": {
+        "open_ms": {
+          "n": 15,
+          "median": 2.7418751269578934,
+          "min": 2.36333254724741,
+          "max": 3.4658340737223625,
+          "q25": 2.63895932585001,
+          "q75": 2.9964158311486244
+        },
+        "materialize_ms": {
+          "n": 15,
+          "median": 0.00024959444999694824,
+          "min": 8.288770914077759e-05,
+          "max": 0.0006658956408500671,
+          "q25": 0.00012479722499847412,
+          "q75": 0.0004153698682785034
+        },
+        "reduce_ms": {
+          "n": 15,
+          "median": 66.0401675850153,
+          "min": 63.8890415430069,
+          "max": 74.4811249896884,
+          "q25": 65.19416626542807,
+          "q75": 67.64041725546122
+        },
+        "handoff_ms": {
+          "n": 15,
+          "median": 0.6298329681158066,
+          "min": 0.568874180316925,
+          "max": 0.800292007625103,
+          "q25": 0.6005428731441498,
+          "q75": 0.7201246917247772
+        },
+        "total_ms": {
+          "n": 15,
+          "median": 69.65100020170212,
+          "min": 67.64387432485819,
+          "max": 78.68691720068455,
+          "q25": 68.60929168760777,
+          "q75": 71.00541610270739
+        }
+      },
+      "burst_makespan_ms": {
+        "n": 5,
+        "median": 3506.7704590037465,
+        "min": 3473.43504242599,
+        "max": 3806.127542629838,
+        "q25": 3482.4603758752346,
+        "q75": 3671.8195215798914
+      },
+      "burst_sum_child_peak_rss_native": {
+        "n": 5,
+        "median": 3570679808,
+        "min": 3348856832,
+        "max": 3577266176,
+        "q25": 3457949696.0,
+        "q75": 3575250944.0
+      }
+    },
+    "tolteca-eager": {
+      "resident_phases_ms": {
+        "open_ms": {
+          "n": 15,
+          "median": 2.751583233475685,
+          "min": 2.4769576266407967,
+          "max": 3.055333159863949,
+          "q25": 2.6262495666742325,
+          "q75": 2.8566671535372734
+        },
+        "materialize_ms": {
+          "n": 15,
+          "median": 7.980874739587307,
+          "min": 7.021583616733551,
+          "max": 16.15566574037075,
+          "q25": 7.44995754212141,
+          "q75": 13.181875459849834
+        },
+        "reduce_ms": {
+          "n": 15,
+          "median": 58.91654174774885,
+          "min": 57.669125497341156,
+          "max": 59.91883296519518,
+          "q25": 58.59066639095545,
+          "q75": 59.333208948373795
+        },
+        "handoff_ms": {
+          "n": 15,
+          "median": 0.6762081757187843,
+          "min": 0.5682073533535004,
+          "max": 0.9639579802751541,
+          "q25": 0.5769170820713043,
+          "q75": 0.7811663672327995
+        },
+        "total_ms": {
+          "n": 15,
+          "median": 70.71204204112291,
+          "min": 68.85291542857885,
+          "max": 78.82958371192217,
+          "q25": 69.84579283744097,
+          "q75": 75.71329083293676
+        }
+      }
+    },
+    "native": {
+      "fresh_process_ms": {
+        "n": 7,
+        "median": 28.20870839059353,
+        "min": 27.100583538413048,
+        "max": 29.32029217481613,
+        "q25": 28.02020963281393,
+        "q75": 28.8762915879488
+      },
+      "fresh_phases_ms": {
+        "load_ms": {
+          "n": 7,
+          "median": 14.761875,
+          "min": 14.403791,
+          "max": 15.668459,
+          "q25": 14.404542,
+          "q75": 15.580125
+        },
+        "group_ms": {
+          "n": 7,
+          "median": 0.008666,
+          "min": 0.007541,
+          "max": 0.014667,
+          "q25": 0.00775,
+          "q75": 0.0135
+        },
+        "reduce_ms": {
+          "n": 7,
+          "median": 4.119375,
+          "min": 3.988792,
+          "max": 4.715834,
+          "q25": 4.072334,
+          "q75": 4.413792
+        },
+        "total_ms": {
+          "n": 7,
+          "median": 19.48525,
+          "min": 18.533208,
+          "max": 19.795584,
+          "q25": 18.74225,
+          "q75": 19.660625
+        }
+      },
+      "resident_phases_ms": {
+        "load_ms": {
+          "n": 15,
+          "median": 8.386708,
+          "min": 7.911667,
+          "max": 15.049958,
+          "q25": 8.228583,
+          "q75": 8.866792
+        },
+        "group_ms": {
+          "n": 15,
+          "median": 0.011708,
+          "min": 0.004292,
+          "max": 0.019375,
+          "q25": 0.00525,
+          "q75": 0.012708
+        },
+        "reduce_ms": {
+          "n": 15,
+          "median": 3.486959,
+          "min": 3.253333,
+          "max": 4.312958,
+          "q25": 3.353917,
+          "q75": 3.79375
+        },
+        "total_ms": {
+          "n": 15,
+          "median": 12.117333,
+          "min": 11.207291,
+          "max": 18.422,
+          "q25": 11.71725,
+          "q75": 12.669208
+        }
+      },
+      "burst_makespan_ms": {
+        "n": 5,
+        "median": 64.02962561696768,
+        "min": 62.5982079654932,
+        "max": 69.22441627830267,
+        "q25": 62.6076040789485,
+        "q75": 68.04077047854662
+      },
+      "burst_sum_child_peak_rss_native": {
+        "n": 5,
+        "median": 675971072,
+        "min": 675823616,
+        "max": 676282368,
+        "q25": 675880960.0,
+        "q75": 676159488.0
+      }
+    }
+  },
+  "fresh": [
+    {
+      "backend": "native",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "witness": 938960.1,
+      "maxrss_native": 64389120,
+      "runs": [
+        {
+          "load_ms": 14.404542,
+          "group_ms": 0.008666,
+          "reduce_ms": 4.413792,
+          "total_ms": 18.827
+        }
+      ],
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 28.20870839059353,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 28.20870839059353
+    },
+    {
+      "backend": "tolteca",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "import_ms": 1689.808750525117,
+      "first_ready_ms": 1775.3687091171741,
+      "witness": 938960.1,
+      "runs": [
+        {
+          "open_ms": 3.3652503043413162,
+          "materialize_ms": 0.00016670674085617065,
+          "reduce_ms": 74.22858290374279,
+          "handoff_ms": 0.8231671527028084,
+          "total_ms": 78.41716706752777
+        }
+      ],
+      "maxrss_native": 287293440,
+      "profile_ms": {},
+      "profile_calls": {},
+      "versions": {
+        "python": "3.13.9",
+        "numpy": "2.5.2",
+        "xarray": "2026.7.0",
+        "netCDF4": "1.7.4"
+      },
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 1979.8495825380087,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 1979.8495825380087
+    },
+    {
+      "backend": "native",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "witness": 938960.1,
+      "maxrss_native": 64405504,
+      "runs": [
+        {
+          "load_ms": 14.403791,
+          "group_ms": 0.0135,
+          "reduce_ms": 4.115917,
+          "total_ms": 18.533208
+        }
+      ],
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 27.100583538413048,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 27.100583538413048
+    },
+    {
+      "backend": "tolteca",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "import_ms": 1698.731292039156,
+      "first_ready_ms": 1777.5870831683278,
+      "witness": 938960.1,
+      "runs": [
+        {
+          "open_ms": 3.8512079045176506,
+          "materialize_ms": 0.00029243528842926025,
+          "reduce_ms": 68.79445817321539,
+          "handoff_ms": 0.6633326411247253,
+          "total_ms": 73.3092911541462
+        }
+      ],
+      "maxrss_native": 284983296,
+      "profile_ms": {},
+      "profile_calls": {},
+      "versions": {
+        "python": "3.13.9",
+        "numpy": "2.5.2",
+        "xarray": "2026.7.0",
+        "netCDF4": "1.7.4"
+      },
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 1978.7839595228434,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 1978.7839595228434
+    },
+    {
+      "backend": "tolteca",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "import_ms": 1716.574207879603,
+      "first_ready_ms": 1796.369499526918,
+      "witness": 938960.1,
+      "runs": [
+        {
+          "open_ms": 3.854917362332344,
+          "materialize_ms": 0.0002905726432800293,
+          "reduce_ms": 68.79833433777094,
+          "handoff_ms": 0.7467493414878845,
+          "total_ms": 73.40029161423445
+        }
+      ],
+      "maxrss_native": 287211520,
+      "profile_ms": {},
+      "profile_calls": {},
+      "versions": {
+        "python": "3.13.9",
+        "numpy": "2.5.2",
+        "xarray": "2026.7.0",
+        "netCDF4": "1.7.4"
+      },
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 2001.4413753524423,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 2001.4413753524423
+    },
+    {
+      "backend": "native",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "witness": 938960.1,
+      "maxrss_native": 64454656,
+      "runs": [
+        {
+          "load_ms": 14.742666,
+          "group_ms": 0.010792,
+          "reduce_ms": 3.988792,
+          "total_ms": 18.74225
+        }
+      ],
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 28.02020963281393,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 28.02020963281393
+    },
+    {
+      "backend": "tolteca",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "import_ms": 1720.7603752613068,
+      "first_ready_ms": 1799.4674174115062,
+      "witness": 938960.1,
+      "runs": [
+        {
+          "open_ms": 3.315083682537079,
+          "materialize_ms": 4.190951585769653e-05,
+          "reduce_ms": 68.72233282774687,
+          "handoff_ms": 0.7587922737002373,
+          "total_ms": 72.79625069350004
+        }
+      ],
+      "maxrss_native": 285163520,
+      "profile_ms": {},
+      "profile_calls": {},
+      "versions": {
+        "python": "3.13.9",
+        "numpy": "2.5.2",
+        "xarray": "2026.7.0",
+        "netCDF4": "1.7.4"
+      },
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 2003.4662084653974,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 2003.4662084653974
+    },
+    {
+      "backend": "native",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "witness": 938960.1,
+      "maxrss_native": 64323584,
+      "runs": [
+        {
+          "load_ms": 14.761875,
+          "group_ms": 0.007541,
+          "reduce_ms": 4.715834,
+          "total_ms": 19.48525
+        }
+      ],
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 29.32029217481613,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 29.32029217481613
+    },
+    {
+      "backend": "tolteca",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "import_ms": 1694.925207644701,
+      "first_ready_ms": 1776.6649164259434,
+      "witness": 938960.1,
+      "runs": [
+        {
+          "open_ms": 7.07379262894392,
+          "materialize_ms": 0.00024959444999694824,
+          "reduce_ms": 68.12345795333385,
+          "handoff_ms": 0.7704999297857285,
+          "total_ms": 75.9680001065135
+        }
+      ],
+      "maxrss_native": 286916608,
+      "profile_ms": {},
+      "profile_calls": {},
+      "versions": {
+        "python": "3.13.9",
+        "numpy": "2.5.2",
+        "xarray": "2026.7.0",
+        "netCDF4": "1.7.4"
+      },
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 1970.6609155982733,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 1970.6609155982733
+    },
+    {
+      "backend": "native",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "witness": 938960.1,
+      "maxrss_native": 64421888,
+      "runs": [
+        {
+          "load_ms": 15.668459,
+          "group_ms": 0.00775,
+          "reduce_ms": 4.119375,
+          "total_ms": 19.795584
+        }
+      ],
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 28.8762915879488,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 28.8762915879488
+    },
+    {
+      "backend": "native",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "witness": 938960.1,
+      "maxrss_native": 64421888,
+      "runs": [
+        {
+          "load_ms": 15.580125,
+          "group_ms": 0.008166,
+          "reduce_ms": 4.072334,
+          "total_ms": 19.660625
+        }
+      ],
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 28.1099583953619,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 28.1099583953619
+    },
+    {
+      "backend": "tolteca",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "import_ms": 1727.254208177328,
+      "first_ready_ms": 1806.3392909243703,
+      "witness": 938960.1,
+      "runs": [
+        {
+          "open_ms": 3.5858331248164177,
+          "materialize_ms": 0.0006249174475669861,
+          "reduce_ms": 67.47479178011417,
+          "handoff_ms": 0.9739156812429428,
+          "total_ms": 72.0351655036211
+        }
+      ],
+      "maxrss_native": 287866880,
+      "profile_ms": {},
+      "profile_calls": {},
+      "versions": {
+        "python": "3.13.9",
+        "numpy": "2.5.2",
+        "xarray": "2026.7.0",
+        "netCDF4": "1.7.4"
+      },
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 1997.0560828223825,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 1997.0560828223825
+    },
+    {
+      "backend": "native",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "witness": 938960.1,
+      "maxrss_native": 64421888,
+      "runs": [
+        {
+          "load_ms": 15.137625,
+          "group_ms": 0.014667,
+          "reduce_ms": 4.401083,
+          "total_ms": 19.553375
+        }
+      ],
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 28.435333631932735,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 28.435333631932735
+    },
+    {
+      "backend": "tolteca",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "import_ms": 1714.7959992289543,
+      "first_ready_ms": 1796.9872085377574,
+      "witness": 938960.1,
+      "runs": [
+        {
+          "open_ms": 3.4035826101899147,
+          "materialize_ms": 0.0002086162567138672,
+          "reduce_ms": 71.78254146128893,
+          "handoff_ms": 0.7628751918673515,
+          "total_ms": 75.94920787960291
+        }
+      ],
+      "maxrss_native": 285343744,
+      "profile_ms": {},
+      "profile_calls": {},
+      "versions": {
+        "python": "3.13.9",
+        "numpy": "2.5.2",
+        "xarray": "2026.7.0",
+        "netCDF4": "1.7.4"
+      },
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 2000.4822500050068,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 2000.4822500050068
+    }
+  ],
+  "resident": [
+    {
+      "backend": "native",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "witness": 5615344.100000001,
+      "maxrss_native": 64585728,
+      "runs": [
+        {
+          "load_ms": 14.862375,
+          "group_ms": 0.020625,
+          "reduce_ms": 3.896042,
+          "total_ms": 18.779042
+        },
+        {
+          "load_ms": 8.437917,
+          "group_ms": 0.01325,
+          "reduce_ms": 4.116375,
+          "total_ms": 12.567542
+        },
+        {
+          "load_ms": 15.049958,
+          "group_ms": 0.011792,
+          "reduce_ms": 3.36025,
+          "total_ms": 18.422
+        },
+        {
+          "load_ms": 8.866792,
+          "group_ms": 0.00525,
+          "reduce_ms": 3.353917,
+          "total_ms": 12.225959
+        },
+        {
+          "load_ms": 8.275,
+          "group_ms": 0.00625,
+          "reduce_ms": 3.471334,
+          "total_ms": 11.752584
+        },
+        {
+          "load_ms": 8.7855,
+          "group_ms": 0.011708,
+          "reduce_ms": 3.320125,
+          "total_ms": 12.117333
+        }
+      ],
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 94.83491629362106,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 94.83491629362106
+    },
+    {
+      "backend": "tolteca",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "import_ms": 1736.496040597558,
+      "first_ready_ms": 1819.1306246444583,
+      "witness": 5615344.100000001,
+      "runs": [
+        {
+          "open_ms": 3.989958204329014,
+          "materialize_ms": 0.00037439167499542236,
+          "reduce_ms": 72.1281673759222,
+          "handoff_ms": 0.8474169299006462,
+          "total_ms": 76.96591690182686
+        },
+        {
+          "open_ms": 3.4658340737223625,
+          "materialize_ms": 0.000541098415851593,
+          "reduce_ms": 74.4811249896884,
+          "handoff_ms": 0.7394170388579369,
+          "total_ms": 78.68691720068455
+        },
+        {
+          "open_ms": 3.121667541563511,
+          "materialize_ms": 0.00024959444999694824,
+          "reduce_ms": 71.03470806032419,
+          "handoff_ms": 0.7079578936100006,
+          "total_ms": 74.8645830899477
+        },
+        {
+          "open_ms": 3.03441658616066,
+          "materialize_ms": 0.0002915039658546448,
+          "reduce_ms": 63.8890415430069,
+          "handoff_ms": 0.7201246917247772,
+          "total_ms": 67.64387432485819
+        },
+        {
+          "open_ms": 2.63895932585001,
+          "materialize_ms": 0.0004153698682785034,
+          "reduce_ms": 66.45962502807379,
+          "handoff_ms": 0.6005428731441498,
+          "total_ms": 69.69954259693623
+        },
+        {
+          "open_ms": 2.36333254724741,
+          "materialize_ms": 0.00012479722499847412,
+          "reduce_ms": 68.27087514102459,
+          "handoff_ms": 0.6037922576069832,
+          "total_ms": 71.23812474310398
+        }
+      ],
+      "maxrss_native": 351567872,
+      "profile_ms": {},
+      "profile_calls": {},
+      "versions": {
+        "python": "3.13.9",
+        "numpy": "2.5.2",
+        "xarray": "2026.7.0",
+        "netCDF4": "1.7.4"
+      },
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 2396.7556664720178,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 2396.7556664720178
+    },
+    {
+      "backend": "tolteca-eager",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "import_ms": 1692.7378755062819,
+      "first_ready_ms": 1773.2374584302306,
+      "witness": 5615344.100000001,
+      "runs": [
+        {
+          "open_ms": 3.7827501073479652,
+          "materialize_ms": 7.844708859920502,
+          "reduce_ms": 61.06245797127485,
+          "handoff_ms": 0.8895834907889366,
+          "total_ms": 73.57950042933226
+        },
+        {
+          "open_ms": 3.055333159863949,
+          "materialize_ms": 7.355750538408756,
+          "reduce_ms": 58.91654174774885,
+          "handoff_ms": 0.7415832951664925,
+          "total_ms": 70.06920874118805
+        },
+        {
+          "open_ms": 2.8207916766405106,
+          "materialize_ms": 7.701042108237743,
+          "reduce_ms": 59.58712473511696,
+          "handoff_ms": 0.8161244913935661,
+          "total_ms": 70.92508301138878
+        },
+        {
+          "open_ms": 2.751583233475685,
+          "materialize_ms": 8.398666977882385,
+          "reduce_ms": 57.669125497341156,
+          "handoff_ms": 0.5718329921364784,
+          "total_ms": 69.3912087008357
+        },
+        {
+          "open_ms": 2.4769576266407967,
+          "materialize_ms": 13.181875459849834,
+          "reduce_ms": 59.362166561186314,
+          "handoff_ms": 0.9009586647152901,
+          "total_ms": 75.92195831239223
+        },
+        {
+          "open_ms": 2.8070006519556046,
+          "materialize_ms": 16.15566574037075,
+          "reduce_ms": 58.90295933932066,
+          "handoff_ms": 0.9639579802751541,
+          "total_ms": 78.82958371192217
+        }
+      ],
+      "maxrss_native": 394772480,
+      "profile_ms": {},
+      "profile_calls": {},
+      "versions": {
+        "python": "3.13.9",
+        "numpy": "2.5.2",
+        "xarray": "2026.7.0",
+        "netCDF4": "1.7.4"
+      },
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 2359.851541928947,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 2359.851541928947
+    },
+    {
+      "backend": "tolteca",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "import_ms": 1697.3547926172614,
+      "first_ready_ms": 1776.6798743978143,
+      "witness": 5615344.100000001,
+      "runs": [
+        {
+          "open_ms": 3.271208144724369,
+          "materialize_ms": 0.00012479722499847412,
+          "reduce_ms": 68.9470823854208,
+          "handoff_ms": 0.6520422175526619,
+          "total_ms": 72.87045754492283
+        },
+        {
+          "open_ms": 2.6897499337792397,
+          "materialize_ms": 0.0006658956408500671,
+          "reduce_ms": 67.64041725546122,
+          "handoff_ms": 0.6745830178260803,
+          "total_ms": 71.00541610270739
+        },
+        {
+          "open_ms": 2.9964158311486244,
+          "materialize_ms": 0.00029243528842926025,
+          "reduce_ms": 65.98749943077564,
+          "handoff_ms": 0.6667925044894218,
+          "total_ms": 69.65100020170212
+        },
+        {
+          "open_ms": 2.653832547366619,
+          "materialize_ms": 0.00012479722499847412,
+          "reduce_ms": 66.0401675850153,
+          "handoff_ms": 0.6298329681158066,
+          "total_ms": 69.32395789772272
+        },
+        {
+          "open_ms": 2.542334608733654,
+          "materialize_ms": 8.288770914077759e-05,
+          "reduce_ms": 64.89366665482521,
+          "handoff_ms": 0.7858751341700554,
+          "total_ms": 68.22195928543806
+        },
+        {
+          "open_ms": 2.912791445851326,
+          "materialize_ms": 0.0002505257725715637,
+          "reduce_ms": 64.72674943506718,
+          "handoff_ms": 0.5732914432883263,
+          "total_ms": 68.2130828499794
+        }
+      ],
+      "maxrss_native": 353075200,
+      "profile_ms": {},
+      "profile_calls": {},
+      "versions": {
+        "python": "3.13.9",
+        "numpy": "2.5.2",
+        "xarray": "2026.7.0",
+        "netCDF4": "1.7.4"
+      },
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 2327.961916103959,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 2327.961916103959
+    },
+    {
+      "backend": "native",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "witness": 5615344.100000001,
+      "maxrss_native": 73515008,
+      "runs": [
+        {
+          "load_ms": 16.307375,
+          "group_ms": 0.009167,
+          "reduce_ms": 4.494083,
+          "total_ms": 20.810625
+        },
+        {
+          "load_ms": 8.806041,
+          "group_ms": 0.011084,
+          "reduce_ms": 4.312958,
+          "total_ms": 13.130083
+        },
+        {
+          "load_ms": 8.228583,
+          "group_ms": 0.019375,
+          "reduce_ms": 3.380584,
+          "total_ms": 11.628542
+        },
+        {
+          "load_ms": 8.167167,
+          "group_ms": 0.004292,
+          "reduce_ms": 3.35375,
+          "total_ms": 11.525209
+        },
+        {
+          "load_ms": 9.191416,
+          "group_ms": 0.004792,
+          "reduce_ms": 3.579417,
+          "total_ms": 12.775625
+        },
+        {
+          "load_ms": 7.943666,
+          "group_ms": 0.010292,
+          "reduce_ms": 3.253333,
+          "total_ms": 11.207291
+        }
+      ],
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 90.55762551724911,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 90.55762551724911
+    },
+    {
+      "backend": "tolteca-eager",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "import_ms": 1722.9134999215603,
+      "first_ready_ms": 1802.4564580991864,
+      "witness": 5615344.100000001,
+      "runs": [
+        {
+          "open_ms": 3.218582831323147,
+          "materialize_ms": 7.863917388021946,
+          "reduce_ms": 62.048083171248436,
+          "handoff_ms": 0.736583024263382,
+          "total_ms": 73.86716641485691
+        },
+        {
+          "open_ms": 3.0158329755067825,
+          "materialize_ms": 7.8450823202729225,
+          "reduce_ms": 59.333208948373795,
+          "handoff_ms": 0.6041256710886955,
+          "total_ms": 70.7982499152422
+        },
+        {
+          "open_ms": 2.583000808954239,
+          "materialize_ms": 7.541416212916374,
+          "reduce_ms": 59.14445873349905,
+          "handoff_ms": 0.5769170820713043,
+          "total_ms": 69.84579283744097
+        },
+        {
+          "open_ms": 2.528000622987747,
+          "materialize_ms": 10.056916624307632,
+          "reduce_ms": 58.86720772832632,
+          "handoff_ms": 0.7320847362279892,
+          "total_ms": 72.18420971184969
+        },
+        {
+          "open_ms": 2.7348333969712257,
+          "materialize_ms": 14.32462502270937,
+          "reduce_ms": 58.95337462425232,
+          "handoff_ms": 0.6762081757187843,
+          "total_ms": 76.6890412196517
+        },
+        {
+          "open_ms": 2.744000405073166,
+          "materialize_ms": 13.768707402050495,
+          "reduce_ms": 58.6323756724596,
+          "handoff_ms": 0.5682073533535004,
+          "total_ms": 75.71329083293676
+        }
+      ],
+      "maxrss_native": 392052736,
+      "profile_ms": {},
+      "profile_calls": {},
+      "versions": {
+        "python": "3.13.9",
+        "numpy": "2.5.2",
+        "xarray": "2026.7.0",
+        "netCDF4": "1.7.4"
+      },
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 2362.1335830539465,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 2362.1335830539465
+    },
+    {
+      "backend": "tolteca-eager",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "import_ms": 1718.954499810934,
+      "first_ready_ms": 1797.7253757417202,
+      "witness": 5615344.100000001,
+      "runs": [
+        {
+          "open_ms": 3.5143326967954636,
+          "materialize_ms": 8.139249868690968,
+          "reduce_ms": 59.25562512129545,
+          "handoff_ms": 0.6168335676193237,
+          "total_ms": 71.5260412544012
+        },
+        {
+          "open_ms": 2.711583860218525,
+          "materialize_ms": 7.021583616733551,
+          "reduce_ms": 59.91883296519518,
+          "handoff_ms": 0.7811663672327995,
+          "total_ms": 70.43316680938005
+        },
+        {
+          "open_ms": 2.789083868265152,
+          "materialize_ms": 7.980874739587307,
+          "reduce_ms": 58.59066639095545,
+          "handoff_ms": 0.5696667358279228,
+          "total_ms": 69.93029173463583
+        },
+        {
+          "open_ms": 2.8566671535372734,
+          "materialize_ms": 7.241040468215942,
+          "reduce_ms": 58.55558440089226,
+          "handoff_ms": 0.59554073959589,
+          "total_ms": 69.24883276224136
+        },
+        {
+          "open_ms": 2.910708077251911,
+          "materialize_ms": 8.169333450496197,
+          "reduce_ms": 58.95579140633345,
+          "handoff_ms": 0.676209107041359,
+          "total_ms": 70.71204204112291
+        },
+        {
+          "open_ms": 2.6262495666742325,
+          "materialize_ms": 7.44995754212141,
+          "reduce_ms": 58.10850020498037,
+          "handoff_ms": 0.6682081148028374,
+          "total_ms": 68.85291542857885
+        }
+      ],
+      "maxrss_native": 388939776,
+      "profile_ms": {},
+      "profile_calls": {},
+      "versions": {
+        "python": "3.13.9",
+        "numpy": "2.5.2",
+        "xarray": "2026.7.0",
+        "netCDF4": "1.7.4"
+      },
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 2350.973124615848,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 2350.973124615848
+    },
+    {
+      "backend": "native",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "witness": 5615344.100000001,
+      "maxrss_native": 73596928,
+      "runs": [
+        {
+          "load_ms": 14.451333,
+          "group_ms": 0.010417,
+          "reduce_ms": 4.337958,
+          "total_ms": 18.799708
+        },
+        {
+          "load_ms": 8.386708,
+          "group_ms": 0.013875,
+          "reduce_ms": 4.268625,
+          "total_ms": 12.669208
+        },
+        {
+          "load_ms": 8.908333,
+          "group_ms": 0.011917,
+          "reduce_ms": 3.587791,
+          "total_ms": 12.508041
+        },
+        {
+          "load_ms": 8.386417,
+          "group_ms": 0.004916,
+          "reduce_ms": 3.486959,
+          "total_ms": 11.878292
+        },
+        {
+          "load_ms": 7.911667,
+          "group_ms": 0.011833,
+          "reduce_ms": 3.79375,
+          "total_ms": 11.71725
+        },
+        {
+          "load_ms": 8.375167,
+          "group_ms": 0.012708,
+          "reduce_ms": 3.625667,
+          "total_ms": 12.013542
+        }
+      ],
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 88.55712506920099,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 88.55712506920099
+    },
+    {
+      "backend": "tolteca",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "import_ms": 1681.6597087308764,
+      "first_ready_ms": 1761.1455833539367,
+      "witness": 5615344.100000001,
+      "runs": [
+        {
+          "open_ms": 3.3252090215682983,
+          "materialize_ms": 0.00024959444999694824,
+          "reduce_ms": 68.72512586414814,
+          "handoff_ms": 0.6120828911662102,
+          "total_ms": 72.66266737133265
+        },
+        {
+          "open_ms": 2.72566732019186,
+          "materialize_ms": 0.0006249174475669861,
+          "reduce_ms": 67.43920780718327,
+          "handoff_ms": 0.800292007625103,
+          "total_ms": 70.9657920524478
+        },
+        {
+          "open_ms": 2.8562499210238457,
+          "materialize_ms": 0.00020954757928848267,
+          "reduce_ms": 65.66687487065792,
+          "handoff_ms": 0.585249625146389,
+          "total_ms": 69.10858396440744
+        },
+        {
+          "open_ms": 2.601083368062973,
+          "materialize_ms": 0.00016670674085617065,
+          "reduce_ms": 65.81783294677734,
+          "handoff_ms": 0.6100842729210854,
+          "total_ms": 69.02916729450226
+        },
+        {
+          "open_ms": 2.7977917343378067,
+          "materialize_ms": 8.381903171539307e-05,
+          "reduce_ms": 65.19416626542807,
+          "handoff_ms": 0.6172498688101768,
+          "total_ms": 68.60929168760777
+        },
+        {
+          "open_ms": 2.7418751269578934,
+          "materialize_ms": 8.288770914077759e-05,
+          "reduce_ms": 67.37141776829958,
+          "handoff_ms": 0.568874180316925,
+          "total_ms": 70.68224996328354
+        }
+      ],
+      "maxrss_native": 347308032,
+      "profile_ms": {},
+      "profile_calls": {},
+      "versions": {
+        "python": "3.13.9",
+        "numpy": "2.5.2",
+        "xarray": "2026.7.0",
+        "netCDF4": "1.7.4"
+      },
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 2320.311333052814,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 2320.311333052814
+    }
+  ],
+  "bursts": [
+    {
+      "backend": "native",
+      "trial": 0,
+      "makespan_ms": 66.85712467879057,
+      "launch_spread_ms": 22.663542069494724,
+      "sum_child_peak_rss_native": 676282368,
+      "jobs": [
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            632,
+            177
+          ],
+          "samples": 3540,
+          "witness": 938960.1,
+          "maxrss_native": 64372736,
+          "runs": [
+            {
+              "load_ms": 26.6195,
+              "group_ms": 0.009458,
+              "reduce_ms": 5.410667,
+              "total_ms": 32.039625
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+          "process_wall_ms": 43.38229168206453,
+          "launch_offset_ms": 0.27362536638975143,
+          "finish_offset_ms": 43.655917048454285
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            395,
+            177
+          ],
+          "samples": 3540,
+          "witness": -1989315.1,
+          "maxrss_native": 47611904,
+          "runs": [
+            {
+              "load_ms": 28.429208,
+              "group_ms": 0.022208,
+              "reduce_ms": 5.302167,
+              "total_ms": 33.753583
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec9/toltec9_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 45.8552073687315,
+          "launch_offset_ms": 0.44745951890945435,
+          "finish_offset_ms": 46.30266688764095
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            356,
+            177
+          ],
+          "samples": 3540,
+          "witness": -342983.6,
+          "maxrss_native": 44826624,
+          "runs": [
+            {
+              "load_ms": 22.98725,
+              "group_ms": 0.010834,
+              "reduce_ms": 2.913916,
+              "total_ms": 25.912
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec8/toltec8_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 34.74787529557943,
+          "launch_offset_ms": 2.240249887108803,
+          "finish_offset_ms": 36.988125182688236
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            626,
+            177
+          ],
+          "samples": 3540,
+          "witness": -387580.7,
+          "maxrss_native": 63913984,
+          "runs": [
+            {
+              "load_ms": 33.743166,
+              "group_ms": 0.038167,
+              "reduce_ms": 4.585792,
+              "total_ms": 38.367125
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec0/toltec0_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 48.98720793426037,
+          "launch_offset_ms": 4.174167290329933,
+          "finish_offset_ms": 53.1613752245903
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            401,
+            177
+          ],
+          "samples": 3540,
+          "witness": 253920.7,
+          "maxrss_native": 48005120,
+          "runs": [
+            {
+              "load_ms": 27.191917,
+              "group_ms": 0.01625,
+              "reduce_ms": 6.081042,
+              "total_ms": 33.289209
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec11/toltec11_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 44.0304996445775,
+          "launch_offset_ms": 4.295459017157555,
+          "finish_offset_ms": 48.32595866173506
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            264,
+            177
+          ],
+          "samples": 3540,
+          "witness": 52186.4,
+          "maxrss_native": 38354944,
+          "runs": [
+            {
+              "load_ms": 22.811167,
+              "group_ms": 0.009666,
+              "reduce_ms": 3.218,
+              "total_ms": 26.038833
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec6/toltec6_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 36.94149944931269,
+          "launch_offset_ms": 6.998792290687561,
+          "finish_offset_ms": 43.94029174000025
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            479,
+            177
+          ],
+          "samples": 3540,
+          "witness": 488077.4,
+          "maxrss_native": 53395456,
+          "runs": [
+            {
+              "load_ms": 29.556792,
+              "group_ms": 0.014041,
+              "reduce_ms": 3.787375,
+              "total_ms": 33.358208
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec1/toltec1_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 42.93124936521053,
+          "launch_offset_ms": 10.899167507886887,
+          "finish_offset_ms": 53.83041687309742
+        },
+        {
+          "backend": "native",
+          "shape": [
+            1,
+            668,
+            177
+          ],
+          "samples": 1770,
+          "witness": -569982.7,
+          "maxrss_native": 43319296,
+          "runs": [
+            {
+              "load_ms": 25.55425,
+              "group_ms": 0.015792,
+              "reduce_ms": 2.867375,
+              "total_ms": 28.437417
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145606_000_0001_2025_10_31_09_22_14_targsweep.nc",
+          "process_wall_ms": 39.448583498597145,
+          "launch_offset_ms": 12.880625203251839,
+          "finish_offset_ms": 52.329208701848984
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            444,
+            177
+          ],
+          "samples": 3540,
+          "witness": 769412.7,
+          "maxrss_native": 51052544,
+          "runs": [
+            {
+              "load_ms": 27.08375,
+              "group_ms": 0.013041,
+              "reduce_ms": 4.191709,
+              "total_ms": 31.2885
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec12/toltec12_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 43.504041619598866,
+          "launch_offset_ms": 13.302833773195744,
+          "finish_offset_ms": 56.80687539279461
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            450,
+            177
+          ],
+          "samples": 3540,
+          "witness": 474794.9,
+          "maxrss_native": 51511296,
+          "runs": [
+            {
+              "load_ms": 28.901291,
+              "group_ms": 0.010917,
+              "reduce_ms": 3.112625,
+              "total_ms": 32.024833
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec7/toltec7_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 41.74241703003645,
+          "launch_offset_ms": 16.86837524175644,
+          "finish_offset_ms": 58.61079227179289
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            516,
+            177
+          ],
+          "samples": 3540,
+          "witness": 1055582,
+          "maxrss_native": 56229888,
+          "runs": [
+            {
+              "load_ms": 28.7425,
+              "group_ms": 0.01275,
+              "reduce_ms": 3.494917,
+              "total_ms": 32.250167
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec4/toltec4_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 44.9734590947628,
+          "launch_offset_ms": 19.88662499934435,
+          "finish_offset_ms": 64.86008409410715
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            513,
+            177
+          ],
+          "samples": 3540,
+          "witness": 650583.5,
+          "maxrss_native": 55984128,
+          "runs": [
+            {
+              "load_ms": 25.3905,
+              "group_ms": 0.009708,
+              "reduce_ms": 3.212334,
+              "total_ms": 28.612542
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec2/toltec2_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 43.88220887631178,
+          "launch_offset_ms": 22.081750445067883,
+          "finish_offset_ms": 65.96395932137966
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            537,
+            177
+          ],
+          "samples": 3540,
+          "witness": 580797.6,
+          "maxrss_native": 57704448,
+          "runs": [
+            {
+              "load_ms": 27.411667,
+              "group_ms": 0.011542,
+              "reduce_ms": 3.45975,
+              "total_ms": 30.882959
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec3/toltec3_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 43.919957242906094,
+          "launch_offset_ms": 22.937167435884476,
+          "finish_offset_ms": 66.85712467879057
+        }
+      ]
+    },
+    {
+      "backend": "tolteca",
+      "trial": 0,
+      "makespan_ms": 3806.127542629838,
+      "launch_spread_ms": 19.46787443011999,
+      "sum_child_peak_rss_native": 3348856832,
+      "jobs": [
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            401,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 3025.7291672751307,
+          "first_ready_ms": 3181.9791672751307,
+          "witness": 253920.7,
+          "runs": [
+            {
+              "open_ms": 9.941333904862404,
+              "materialize_ms": 0.0008745118975639343,
+              "reduce_ms": 136.1001254990697,
+              "handoff_ms": 0.8348748087882996,
+              "total_ms": 146.87720872461796
+            }
+          ],
+          "maxrss_native": 254574592,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec11/toltec11_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3669.0213326364756,
+          "launch_offset_ms": 0.15700049698352814,
+          "finish_offset_ms": 3669.178333133459
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            356,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2946.395040489733,
+          "first_ready_ms": 3060.8609160408378,
+          "witness": -342983.6,
+          "runs": [
+            {
+              "open_ms": 5.001790821552277,
+              "materialize_ms": 0.0008335337042808533,
+              "reduce_ms": 101.80695820599794,
+              "handoff_ms": 1.2110834941267967,
+              "total_ms": 108.0206660553813
+            }
+          ],
+          "maxrss_native": 253591552,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec8/toltec8_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3491.7919589206576,
+          "launch_offset_ms": 0.3237081691622734,
+          "finish_offset_ms": 3492.11566708982
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            479,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 3156.5934168174863,
+          "first_ready_ms": 3416.4423337206244,
+          "witness": 488077.4,
+          "runs": [
+            {
+              "open_ms": 7.405582815408707,
+              "materialize_ms": 0.0007497146725654602,
+              "reduce_ms": 240.76870921999216,
+              "handoff_ms": 0.6995834410190582,
+              "total_ms": 248.8746251910925
+            }
+          ],
+          "maxrss_native": 255541248,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec1/toltec1_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3805.678834207356,
+          "launch_offset_ms": 0.4487084224820137,
+          "finish_offset_ms": 3806.127542629838
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            513,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2968.4331249445677,
+          "first_ready_ms": 3081.2045419588685,
+          "witness": 650583.5,
+          "runs": [
+            {
+              "open_ms": 8.033333346247673,
+              "materialize_ms": 0.0006249174475669861,
+              "reduce_ms": 95.13558354228735,
+              "handoff_ms": 2.957458607852459,
+              "total_ms": 106.12700041383505
+            }
+          ],
+          "maxrss_native": 259719168,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec2/toltec2_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3565.0062495842576,
+          "launch_offset_ms": 4.406417720019817,
+          "finish_offset_ms": 3569.4126673042774
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            395,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2994.7432912886143,
+          "first_ready_ms": 3107.991457916796,
+          "witness": -1989315.1,
+          "runs": [
+            {
+              "open_ms": 7.339458912611008,
+              "materialize_ms": 0.001166015863418579,
+              "reduce_ms": 94.7943339124322,
+              "handoff_ms": 1.4152079820632935,
+              "total_ms": 103.55016682296991
+            }
+          ],
+          "maxrss_native": 253001728,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec9/toltec9_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3708.619042299688,
+          "launch_offset_ms": 4.844333045184612,
+          "finish_offset_ms": 3713.4633753448725
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            444,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 3146.2208749726415,
+          "first_ready_ms": 3307.101749815047,
+          "witness": 769412.7,
+          "runs": [
+            {
+              "open_ms": 18.95916648209095,
+              "materialize_ms": 0.0008754432201385498,
+              "reduce_ms": 130.84449991583824,
+              "handoff_ms": 0.9254999458789825,
+              "total_ms": 150.7300417870283
+            }
+          ],
+          "maxrss_native": 256081920,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec12/toltec12_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3735.079667530954,
+          "launch_offset_ms": 7.752083241939545,
+          "finish_offset_ms": 3742.8317507728934
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            1,
+            668,
+            177
+          ],
+          "samples": 1770,
+          "import_ms": 3008.4652500227094,
+          "first_ready_ms": 3088.383208028972,
+          "witness": -569982.7,
+          "runs": [
+            {
+              "open_ms": 4.43662516772747,
+              "materialize_ms": 0.0012917444109916687,
+              "reduce_ms": 67.20770802348852,
+              "handoff_ms": 0.6396668031811714,
+              "total_ms": 72.28529173880816
+            }
+          ],
+          "maxrss_native": 251822080,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145606_000_0001_2025_10_31_09_22_14_targsweep.nc",
+          "process_wall_ms": 3564.1498332843184,
+          "launch_offset_ms": 8.186958730220795,
+          "finish_offset_ms": 3572.3367920145392
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            516,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 3175.23037455976,
+          "first_ready_ms": 3342.6381666213274,
+          "witness": 1055582.0,
+          "runs": [
+            {
+              "open_ms": 8.107790723443031,
+              "materialize_ms": 0.0009173527359962463,
+              "reduce_ms": 150.5758324638009,
+              "handoff_ms": 0.6941668689250946,
+              "total_ms": 159.37870740890503
+            }
+          ],
+          "maxrss_native": 257884160,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec4/toltec4_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3779.801916331053,
+          "launch_offset_ms": 8.29191692173481,
+          "finish_offset_ms": 3788.0938332527876
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            632,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 3086.6590831428766,
+          "first_ready_ms": 3234.821249730885,
+          "witness": 938960.1,
+          "runs": [
+            {
+              "open_ms": 9.750166907906532,
+              "materialize_ms": 0.001000240445137024,
+              "reduce_ms": 129.9919169396162,
+              "handoff_ms": 0.8048331364989281,
+              "total_ms": 140.5479172244668
+            }
+          ],
+          "maxrss_native": 269074432,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+          "process_wall_ms": 3735.6690000742674,
+          "launch_offset_ms": 11.0470000654459,
+          "finish_offset_ms": 3746.7160001397133
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            626,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 3137.487624771893,
+          "first_ready_ms": 3281.408208422363,
+          "witness": -387580.7,
+          "runs": [
+            {
+              "open_ms": 12.127375230193138,
+              "materialize_ms": 0.000500120222568512,
+              "reduce_ms": 123.96049965173006,
+              "handoff_ms": 1.344333402812481,
+              "total_ms": 137.43270840495825
+            }
+          ],
+          "maxrss_native": 269352960,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec0/toltec0_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3754.2139580473304,
+          "launch_offset_ms": 15.7712921500206,
+          "finish_offset_ms": 3769.985250197351
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            264,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 3132.7776657417417,
+          "first_ready_ms": 3271.837708540261,
+          "witness": 52186.4,
+          "runs": [
+            {
+              "open_ms": 11.065958067774773,
+              "materialize_ms": 0.0007087364792823792,
+              "reduce_ms": 119.83112432062626,
+              "handoff_ms": 0.7088342681527138,
+              "total_ms": 131.60662539303303
+            }
+          ],
+          "maxrss_native": 250314752,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec6/toltec6_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3752.171833999455,
+          "launch_offset_ms": 16.086208634078503,
+          "finish_offset_ms": 3768.2580426335335
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            537,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 3174.268082715571,
+          "first_ready_ms": 3323.526583611965,
+          "witness": 580797.6,
+          "runs": [
+            {
+              "open_ms": 10.187292471528053,
+              "materialize_ms": 0.0009164214134216309,
+              "reduce_ms": 130.32491691410542,
+              "handoff_ms": 1.279124990105629,
+              "total_ms": 141.79225079715252
+            }
+          ],
+          "maxrss_native": 260325376,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec3/toltec3_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3765.5513333156705,
+          "launch_offset_ms": 16.393042169511318,
+          "finish_offset_ms": 3781.944375485182
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            450,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 3011.2096248194575,
+          "first_ready_ms": 3122.520334087312,
+          "witness": 474794.9,
+          "runs": [
+            {
+              "open_ms": 4.3363748118281364,
+              "materialize_ms": 0.000500120222568512,
+              "reduce_ms": 90.8036669716239,
+              "handoff_ms": 0.8821673691272736,
+              "total_ms": 96.02270927280188
+            }
+          ],
+          "maxrss_native": 257572864,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec7/toltec7_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3634.58220846951,
+          "launch_offset_ms": 19.62487492710352,
+          "finish_offset_ms": 3654.2070833966136
+        }
+      ]
+    },
+    {
+      "backend": "tolteca",
+      "trial": 1,
+      "makespan_ms": 3473.43504242599,
+      "launch_spread_ms": 24.100459180772305,
+      "sum_child_peak_rss_native": 3567042560,
+      "jobs": [
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            450,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2726.6248343512416,
+          "first_ready_ms": 2834.646583534777,
+          "witness": 474794.9,
+          "runs": [
+            {
+              "open_ms": 9.150874800980091,
+              "materialize_ms": 0.0017499551177024841,
+              "reduce_ms": 90.8417496830225,
+              "handoff_ms": 0.6542084738612175,
+              "total_ms": 100.64858291298151
+            }
+          ],
+          "maxrss_native": 273235968,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec7/toltec7_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3327.396709471941,
+          "launch_offset_ms": 0.17070770263671875,
+          "finish_offset_ms": 3327.5674171745777
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            395,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2884.4917500391603,
+          "first_ready_ms": 3020.1005414128304,
+          "witness": -1989315.1,
+          "runs": [
+            {
+              "open_ms": 10.219791904091835,
+              "materialize_ms": 0.0008754432201385498,
+              "reduce_ms": 117.23620817065239,
+              "handoff_ms": 0.9742081165313721,
+              "total_ms": 128.43108363449574
+            }
+          ],
+          "maxrss_native": 271695872,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec9/toltec9_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3445.6804171204567,
+          "launch_offset_ms": 0.383082777261734,
+          "finish_offset_ms": 3446.0634998977184
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            1,
+            668,
+            177
+          ],
+          "samples": 1770,
+          "import_ms": 2838.631624355912,
+          "first_ready_ms": 2941.8597081676126,
+          "witness": -569982.7,
+          "runs": [
+            {
+              "open_ms": 7.753457874059677,
+              "materialize_ms": 0.0009573996067047119,
+              "reduce_ms": 86.13845985382795,
+              "handoff_ms": 1.6631241887807846,
+              "total_ms": 95.55599931627512
+            }
+          ],
+          "maxrss_native": 268353536,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145606_000_0001_2025_10_31_09_22_14_targsweep.nc",
+          "process_wall_ms": 3409.930291585624,
+          "launch_offset_ms": 0.46612508594989777,
+          "finish_offset_ms": 3410.396416671574
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            537,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2896.5109577402472,
+          "first_ready_ms": 3049.712165258825,
+          "witness": 580797.6,
+          "runs": [
+            {
+              "open_ms": 8.238708600401878,
+              "materialize_ms": 0.0007078051567077637,
+              "reduce_ms": 133.47762543708086,
+              "handoff_ms": 1.7257491126656532,
+              "total_ms": 143.4427909553051
+            }
+          ],
+          "maxrss_native": 276545536,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec3/toltec3_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3469.962834380567,
+          "launch_offset_ms": 3.472208045423031,
+          "finish_offset_ms": 3473.43504242599
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            516,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2765.7178742811084,
+          "first_ready_ms": 2900.7030837237835,
+          "witness": 1055582.0,
+          "runs": [
+            {
+              "open_ms": 9.804999455809593,
+              "materialize_ms": 0.001166015863418579,
+              "reduce_ms": 112.3489998281002,
+              "handoff_ms": 2.289125695824623,
+              "total_ms": 124.44429099559784
+            }
+          ],
+          "maxrss_native": 275644416,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec4/toltec4_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3342.5672920420766,
+          "launch_offset_ms": 3.6012502387166023,
+          "finish_offset_ms": 3346.168542280793
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            356,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2762.7352504059672,
+          "first_ready_ms": 2873.5731253400445,
+          "witness": -342983.6,
+          "runs": [
+            {
+              "open_ms": 3.5967491567134857,
+              "materialize_ms": 0.0004172325134277344,
+              "reduce_ms": 100.17937514930964,
+              "handoff_ms": 0.6882082670927048,
+              "total_ms": 104.46474980562925
+            }
+          ],
+          "maxrss_native": 268746752,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec8/toltec8_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3349.963624961674,
+          "launch_offset_ms": 7.71208293735981,
+          "finish_offset_ms": 3357.675707899034
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            479,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2845.102292485535,
+          "first_ready_ms": 2990.580542013049,
+          "witness": 488077.4,
+          "runs": [
+            {
+              "open_ms": 3.740999847650528,
+              "materialize_ms": 0.0014174729585647583,
+              "reduce_ms": 133.12483299523592,
+              "handoff_ms": 2.076791599392891,
+              "total_ms": 138.9440419152379
+            }
+          ],
+          "maxrss_native": 274743296,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec1/toltec1_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3432.3095828294754,
+          "launch_offset_ms": 9.359500370919704,
+          "finish_offset_ms": 3441.669083200395
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            513,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2838.7398328632116,
+          "first_ready_ms": 2978.2273322343826,
+          "witness": 650583.5,
+          "runs": [
+            {
+              "open_ms": 6.326625123620033,
+              "materialize_ms": 0.000583939254283905,
+              "reduce_ms": 122.91033286601305,
+              "handoff_ms": 0.6767073646187782,
+              "total_ms": 129.91424929350615
+            }
+          ],
+          "maxrss_native": 275726336,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec2/toltec2_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3410.4281663894653,
+          "launch_offset_ms": 9.455375373363495,
+          "finish_offset_ms": 3419.883541762829
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            264,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2734.3593752011657,
+          "first_ready_ms": 2820.571416988969,
+          "witness": 52186.4,
+          "runs": [
+            {
+              "open_ms": 3.385125659406185,
+              "materialize_ms": 0.0006658956408500671,
+              "reduce_ms": 70.7709165289998,
+              "handoff_ms": 0.951375812292099,
+              "total_ms": 75.10808389633894
+            }
+          ],
+          "maxrss_native": 265748480,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec6/toltec6_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3287.6025829464197,
+          "launch_offset_ms": 10.914125479757786,
+          "finish_offset_ms": 3298.5167084261775
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            401,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2810.9012925997376,
+          "first_ready_ms": 2952.651291154325,
+          "witness": 253920.7,
+          "runs": [
+            {
+              "open_ms": 7.088459096848965,
+              "materialize_ms": 0.0006658956408500671,
+              "reduce_ms": 127.61012464761734,
+              "handoff_ms": 0.7236255332827568,
+              "total_ms": 135.4228751733899
+            }
+          ],
+          "maxrss_native": 270811136,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec11/toltec11_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3403.7856673821807,
+          "launch_offset_ms": 14.107625000178814,
+          "finish_offset_ms": 3417.8932923823595
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            632,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2823.9821661263704,
+          "first_ready_ms": 2974.4480000808835,
+          "witness": 938960.1,
+          "runs": [
+            {
+              "open_ms": 4.313042387366295,
+              "materialize_ms": 0.0005420297384262085,
+              "reduce_ms": 136.2355826422572,
+              "handoff_ms": 0.8362922817468643,
+              "total_ms": 141.3854593411088
+            }
+          ],
+          "maxrss_native": 285065216,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+          "process_wall_ms": 3435.2412912994623,
+          "launch_offset_ms": 14.50058352202177,
+          "finish_offset_ms": 3449.741874821484
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            626,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2742.0295840129256,
+          "first_ready_ms": 2889.695458114147,
+          "witness": -387580.7,
+          "runs": [
+            {
+              "open_ms": 8.407125249505043,
+              "materialize_ms": 0.0008754432201385498,
+              "reduce_ms": 128.88725008815527,
+              "handoff_ms": 2.6189573109149933,
+              "total_ms": 139.91420809179544
+            }
+          ],
+          "maxrss_native": 286605312,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec0/toltec0_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3362.8727914765477,
+          "launch_offset_ms": 18.81508342921734,
+          "finish_offset_ms": 3381.687874905765
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            444,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2811.9668746367097,
+          "first_ready_ms": 2955.4931251332164,
+          "witness": 769412.7,
+          "runs": [
+            {
+              "open_ms": 13.93466629087925,
+              "materialize_ms": 0.0007497146725654602,
+              "reduce_ms": 117.09850002080202,
+              "handoff_ms": 0.8461670950055122,
+              "total_ms": 131.88008312135935
+            }
+          ],
+          "maxrss_native": 274120704,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec12/toltec12_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3401.13487560302,
+          "launch_offset_ms": 24.271166883409023,
+          "finish_offset_ms": 3425.406042486429
+        }
+      ]
+    },
+    {
+      "backend": "native",
+      "trial": 1,
+      "makespan_ms": 64.02962561696768,
+      "launch_spread_ms": 29.843749478459358,
+      "sum_child_peak_rss_native": 675938304,
+      "jobs": [
+        {
+          "backend": "native",
+          "shape": [
+            1,
+            668,
+            177
+          ],
+          "samples": 1770,
+          "witness": -569982.7,
+          "maxrss_native": 43188224,
+          "runs": [
+            {
+              "load_ms": 14.873625,
+              "group_ms": 0.006375,
+              "reduce_ms": 2.376958,
+              "total_ms": 17.256958
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145606_000_0001_2025_10_31_09_22_14_targsweep.nc",
+          "process_wall_ms": 29.67274934053421,
+          "launch_offset_ms": 0.1695426180958748,
+          "finish_offset_ms": 29.842291958630085
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            537,
+            177
+          ],
+          "samples": 3540,
+          "witness": 580797.6,
+          "maxrss_native": 57589760,
+          "runs": [
+            {
+              "load_ms": 21.363875,
+              "group_ms": 0.015042,
+              "reduce_ms": 4.18075,
+              "total_ms": 25.559667
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec3/toltec3_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 35.62716580927372,
+          "launch_offset_ms": 1.6949595883488655,
+          "finish_offset_ms": 37.322125397622585
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            401,
+            177
+          ],
+          "samples": 3540,
+          "witness": 253920.7,
+          "maxrss_native": 48037888,
+          "runs": [
+            {
+              "load_ms": 16.265667,
+              "group_ms": 0.008917,
+              "reduce_ms": 4.446875,
+              "total_ms": 20.721459
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec11/toltec11_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 30.673500150442123,
+          "launch_offset_ms": 3.5593342036008835,
+          "finish_offset_ms": 34.23283435404301
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            479,
+            177
+          ],
+          "samples": 3540,
+          "witness": 488077.4,
+          "maxrss_native": 53444608,
+          "runs": [
+            {
+              "load_ms": 20.377959,
+              "group_ms": 0.009875,
+              "reduce_ms": 3.577375,
+              "total_ms": 23.965209
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec1/toltec1_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 32.29941613972187,
+          "launch_offset_ms": 5.18733449280262,
+          "finish_offset_ms": 37.48675063252449
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            626,
+            177
+          ],
+          "samples": 3540,
+          "witness": -387580.7,
+          "maxrss_native": 64012288,
+          "runs": [
+            {
+              "load_ms": 27.237834,
+              "group_ms": 0.0095,
+              "reduce_ms": 4.390208,
+              "total_ms": 31.637542
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec0/toltec0_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 40.91424960643053,
+          "launch_offset_ms": 5.480209365487099,
+          "finish_offset_ms": 46.39445897191763
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            395,
+            177
+          ],
+          "samples": 3540,
+          "witness": -1989315.1,
+          "maxrss_native": 47628288,
+          "runs": [
+            {
+              "load_ms": 16.793959,
+              "group_ms": 0.0135,
+              "reduce_ms": 4.0645,
+              "total_ms": 20.871959
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec9/toltec9_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 30.883166007697582,
+          "launch_offset_ms": 6.687084212899208,
+          "finish_offset_ms": 37.57025022059679
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            450,
+            177
+          ],
+          "samples": 3540,
+          "witness": 474794.9,
+          "maxrss_native": 51363840,
+          "runs": [
+            {
+              "load_ms": 23.518875,
+              "group_ms": 0.009458,
+              "reduce_ms": 3.179167,
+              "total_ms": 26.7075
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec7/toltec7_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 38.257792592048645,
+          "launch_offset_ms": 7.047874853014946,
+          "finish_offset_ms": 45.30566744506359
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            632,
+            177
+          ],
+          "samples": 3540,
+          "witness": 938960.1,
+          "maxrss_native": 64503808,
+          "runs": [
+            {
+              "load_ms": 19.780167,
+              "group_ms": 0.009208,
+              "reduce_ms": 3.943542,
+              "total_ms": 23.732917
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+          "process_wall_ms": 49.54524990171194,
+          "launch_offset_ms": 11.127416975796223,
+          "finish_offset_ms": 60.67266687750816
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            356,
+            177
+          ],
+          "samples": 3540,
+          "witness": -342983.6,
+          "maxrss_native": 44711936,
+          "runs": [
+            {
+              "load_ms": 20.643459,
+              "group_ms": 0.011333,
+              "reduce_ms": 3.167542,
+              "total_ms": 23.822334
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec8/toltec8_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 37.744625471532345,
+          "launch_offset_ms": 11.463958770036697,
+          "finish_offset_ms": 49.20858424156904
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            516,
+            177
+          ],
+          "samples": 3540,
+          "witness": 1055582,
+          "maxrss_native": 56164352,
+          "runs": [
+            {
+              "load_ms": 23.470916,
+              "group_ms": 0.011625,
+              "reduce_ms": 4.5485,
+              "total_ms": 28.031041
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec4/toltec4_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 38.45158405601978,
+          "launch_offset_ms": 11.760375462472439,
+          "finish_offset_ms": 50.21195951849222
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            444,
+            177
+          ],
+          "samples": 3540,
+          "witness": 769412.7,
+          "maxrss_native": 51019776,
+          "runs": [
+            {
+              "load_ms": 22.472709,
+              "group_ms": 0.010708,
+              "reduce_ms": 3.202875,
+              "total_ms": 25.686292
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec12/toltec12_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 37.485833279788494,
+          "launch_offset_ms": 14.950709417462349,
+          "finish_offset_ms": 52.43654269725084
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            264,
+            177
+          ],
+          "samples": 3540,
+          "witness": 52186.4,
+          "maxrss_native": 38322176,
+          "runs": [
+            {
+              "load_ms": 14.0205,
+              "group_ms": 0.013417,
+              "reduce_ms": 1.787625,
+              "total_ms": 15.821542
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec6/toltec6_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 35.42966581881046,
+          "launch_offset_ms": 18.7675841152668,
+          "finish_offset_ms": 54.19724993407726
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            513,
+            177
+          ],
+          "samples": 3540,
+          "witness": 650583.5,
+          "maxrss_native": 55951360,
+          "runs": [
+            {
+              "load_ms": 14.640083,
+              "group_ms": 0.007875,
+              "reduce_ms": 3.461584,
+              "total_ms": 18.109542
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec2/toltec2_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 34.016333520412445,
+          "launch_offset_ms": 30.013292096555233,
+          "finish_offset_ms": 64.02962561696768
+        }
+      ]
+    },
+    {
+      "backend": "tolteca",
+      "trial": 2,
+      "makespan_ms": 3537.511500529945,
+      "launch_spread_ms": 20.392542704939842,
+      "sum_child_peak_rss_native": 3570679808,
+      "jobs": [
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            479,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2893.3686669915915,
+          "first_ready_ms": 3019.9210001155734,
+          "witness": 488077.4,
+          "runs": [
+            {
+              "open_ms": 6.079833023250103,
+              "materialize_ms": 0.0003334134817123413,
+              "reduce_ms": 105.5279579013586,
+              "handoff_ms": 2.490042708814144,
+              "total_ms": 114.09816704690456
+            }
+          ],
+          "maxrss_native": 274825216,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec1/toltec1_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3479.091292247176,
+          "launch_offset_ms": 0.13733282685279846,
+          "finish_offset_ms": 3479.228625074029
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            626,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2871.7530835419893,
+          "first_ready_ms": 3032.807666808367,
+          "witness": -387580.7,
+          "runs": [
+            {
+              "open_ms": 5.756417289376259,
+              "materialize_ms": 0.0008326023817062378,
+              "reduce_ms": 138.672917149961,
+              "handoff_ms": 1.1346247047185898,
+              "total_ms": 145.56479174643755
+            }
+          ],
+          "maxrss_native": 285605888,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec0/toltec0_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3505.366500467062,
+          "launch_offset_ms": 1.6241660341620445,
+          "finish_offset_ms": 3506.990666501224
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            632,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2868.8872922211885,
+          "first_ready_ms": 2999.827583320439,
+          "witness": 938960.1,
+          "runs": [
+            {
+              "open_ms": 4.185792058706284,
+              "materialize_ms": 0.0002076849341392517,
+              "reduce_ms": 119.39666699618101,
+              "handoff_ms": 0.8329581469297409,
+              "total_ms": 124.41562488675117
+            }
+          ],
+          "maxrss_native": 287932416,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+          "process_wall_ms": 3509.2125004157424,
+          "launch_offset_ms": 2.973875030875206,
+          "finish_offset_ms": 3512.1863754466176
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            537,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2809.91050042212,
+          "first_ready_ms": 2959.5922082662582,
+          "witness": 580797.6,
+          "runs": [
+            {
+              "open_ms": 3.8799168542027473,
+              "materialize_ms": 0.00037532299757003784,
+              "reduce_ms": 130.26687502861023,
+              "handoff_ms": 0.9654583409428596,
+              "total_ms": 135.1126255467534
+            }
+          ],
+          "maxrss_native": 278593536,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec3/toltec3_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3421.237832866609,
+          "launch_offset_ms": 3.228958696126938,
+          "finish_offset_ms": 3424.466791562736
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            513,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2799.1412905976176,
+          "first_ready_ms": 2936.2311251461506,
+          "witness": 650583.5,
+          "runs": [
+            {
+              "open_ms": 7.834750227630138,
+              "materialize_ms": 0.0006249174475669861,
+              "reduce_ms": 120.18808256834745,
+              "handoff_ms": 0.6405003368854523,
+              "total_ms": 128.6639580503106
+            }
+          ],
+          "maxrss_native": 275595264,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec2/toltec2_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3441.489666700363,
+          "launch_offset_ms": 4.6455832198262215,
+          "finish_offset_ms": 3446.1352499201894
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            444,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2922.6111667230725,
+          "first_ready_ms": 3036.3347502425313,
+          "witness": 769412.7,
+          "runs": [
+            {
+              "open_ms": 9.897499345242977,
+              "materialize_ms": 0.000500120222568512,
+              "reduce_ms": 96.52908332645893,
+              "handoff_ms": 0.8353749290108681,
+              "total_ms": 107.26245772093534
+            }
+          ],
+          "maxrss_native": 274546688,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec12/toltec12_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3483.1699170172215,
+          "launch_offset_ms": 6.201333366334438,
+          "finish_offset_ms": 3489.371250383556
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            516,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2901.476791128516,
+          "first_ready_ms": 3044.4340417161584,
+          "witness": 1055582.0,
+          "runs": [
+            {
+              "open_ms": 14.321957714855671,
+              "materialize_ms": 0.00037532299757003784,
+              "reduce_ms": 120.91899942606688,
+              "handoff_ms": 0.7056668400764465,
+              "total_ms": 135.94699930399656
+            }
+          ],
+          "maxrss_native": 275021824,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec4/toltec4_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3504.656749777496,
+          "launch_offset_ms": 7.9110004007816315,
+          "finish_offset_ms": 3512.5677501782775
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            1,
+            668,
+            177
+          ],
+          "samples": 1770,
+          "import_ms": 3006.2162075191736,
+          "first_ready_ms": 3082.9149996861815,
+          "witness": -569982.7,
+          "runs": [
+            {
+              "open_ms": 8.1147076562047,
+              "materialize_ms": 0.0006668269634246826,
+              "reduce_ms": 59.914957731962204,
+              "handoff_ms": 1.6315830871462822,
+              "total_ms": 69.66191530227661
+            }
+          ],
+          "maxrss_native": 267960320,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145606_000_0001_2025_10_31_09_22_14_targsweep.nc",
+          "process_wall_ms": 3503.959249705076,
+          "launch_offset_ms": 8.03954154253006,
+          "finish_offset_ms": 3511.9987912476063
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            356,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2941.7059579864144,
+          "first_ready_ms": 3060.206334106624,
+          "witness": -342983.6,
+          "runs": [
+            {
+              "open_ms": 4.965250380337238,
+              "materialize_ms": 0.0008754432201385498,
+              "reduce_ms": 98.24179019778967,
+              "handoff_ms": 0.6927093490958214,
+              "total_ms": 103.90062537044287
+            }
+          ],
+          "maxrss_native": 268386304,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec8/toltec8_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3508.908875286579,
+          "launch_offset_ms": 10.714082978665829,
+          "finish_offset_ms": 3519.622958265245
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            450,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2898.963416926563,
+          "first_ready_ms": 3026.904500089586,
+          "witness": 474794.9,
+          "runs": [
+            {
+              "open_ms": 8.54399986565113,
+              "materialize_ms": 0.0005830079317092896,
+              "reduce_ms": 104.82429154217243,
+              "handoff_ms": 1.7731674015522003,
+              "total_ms": 115.14204181730747
+            }
+          ],
+          "maxrss_native": 273465344,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec7/toltec7_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3504.4762920588255,
+          "launch_offset_ms": 14.085083268582821,
+          "finish_offset_ms": 3518.5613753274083
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            401,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2871.7691665515304,
+          "first_ready_ms": 2996.6761665418744,
+          "witness": 253920.7,
+          "runs": [
+            {
+              "open_ms": 3.409542143344879,
+              "materialize_ms": 0.0006658956408500671,
+              "reduce_ms": 113.36587462574244,
+              "handoff_ms": 1.7480840906500816,
+              "total_ms": 118.52416675537825
+            }
+          ],
+          "maxrss_native": 270663680,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec11/toltec11_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3463.68170902133,
+          "launch_offset_ms": 16.414791345596313,
+          "finish_offset_ms": 3480.096500366926
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            264,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2859.124124981463,
+          "first_ready_ms": 2959.536333568394,
+          "witness": 52186.4,
+          "runs": [
+            {
+              "open_ms": 6.313207559287548,
+              "materialize_ms": 0.0008754432201385498,
+              "reduce_ms": 84.96795874089003,
+              "handoff_ms": 1.697666011750698,
+              "total_ms": 92.97970775514841
+            }
+          ],
+          "maxrss_native": 266813440,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec6/toltec6_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3466.7102908715606,
+          "launch_offset_ms": 17.862875014543533,
+          "finish_offset_ms": 3484.573165886104
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            395,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2924.376541748643,
+          "first_ready_ms": 3043.9534168690443,
+          "witness": -1989315.1,
+          "runs": [
+            {
+              "open_ms": 4.047916270792484,
+              "materialize_ms": 0.0009993091225624084,
+              "reduce_ms": 106.72120936214924,
+              "handoff_ms": 1.9510826095938683,
+              "total_ms": 112.72120755165815
+            }
+          ],
+          "maxrss_native": 271269888,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec9/toltec9_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3516.9816249981523,
+          "launch_offset_ms": 20.52987553179264,
+          "finish_offset_ms": 3537.511500529945
+        }
+      ]
+    },
+    {
+      "backend": "native",
+      "trial": 2,
+      "makespan_ms": 62.61700019240379,
+      "launch_spread_ms": 23.429125547409058,
+      "sum_child_peak_rss_native": 675823616,
+      "jobs": [
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            356,
+            177
+          ],
+          "samples": 3540,
+          "witness": -342983.6,
+          "maxrss_native": 44793856,
+          "runs": [
+            {
+              "load_ms": 17.421541,
+              "group_ms": 0.011417,
+              "reduce_ms": 2.644708,
+              "total_ms": 20.077666
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec8/toltec8_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 31.799916177988052,
+          "launch_offset_ms": 0.18387474119663239,
+          "finish_offset_ms": 31.983790919184685
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            516,
+            177
+          ],
+          "samples": 3540,
+          "witness": 1055582,
+          "maxrss_native": 56246272,
+          "runs": [
+            {
+              "load_ms": 29.332666,
+              "group_ms": 0.011875,
+              "reduce_ms": 4.467542,
+              "total_ms": 33.812083
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec4/toltec4_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 42.83220786601305,
+          "launch_offset_ms": 0.29745791107416153,
+          "finish_offset_ms": 43.12966577708721
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            479,
+            177
+          ],
+          "samples": 3540,
+          "witness": 488077.4,
+          "maxrss_native": 53428224,
+          "runs": [
+            {
+              "load_ms": 23.732375,
+              "group_ms": 0.011125,
+              "reduce_ms": 4.286458,
+              "total_ms": 28.029958
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec1/toltec1_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 37.129041738808155,
+          "launch_offset_ms": 1.984165981411934,
+          "finish_offset_ms": 39.11320772022009
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            513,
+            177
+          ],
+          "samples": 3540,
+          "witness": 650583.5,
+          "maxrss_native": 55934976,
+          "runs": [
+            {
+              "load_ms": 25.792209,
+              "group_ms": 0.01275,
+              "reduce_ms": 3.953375,
+              "total_ms": 29.758334
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec2/toltec2_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 37.81300038099289,
+          "launch_offset_ms": 4.532915540039539,
+          "finish_offset_ms": 42.34591592103243
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            537,
+            177
+          ],
+          "samples": 3540,
+          "witness": 580797.6,
+          "maxrss_native": 57589760,
+          "runs": [
+            {
+              "load_ms": 33.715375,
+              "group_ms": 0.006333,
+              "reduce_ms": 4.584542,
+              "total_ms": 38.30625
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec3/toltec3_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 47.895416617393494,
+          "launch_offset_ms": 4.791124723851681,
+          "finish_offset_ms": 52.686541341245174
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            444,
+            177
+          ],
+          "samples": 3540,
+          "witness": 769412.7,
+          "maxrss_native": 50970624,
+          "runs": [
+            {
+              "load_ms": 27.621625,
+              "group_ms": 0.018459,
+              "reduce_ms": 3.400833,
+              "total_ms": 31.040917
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec12/toltec12_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 45.96895910799503,
+          "launch_offset_ms": 6.152041256427765,
+          "finish_offset_ms": 52.1210003644228
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            632,
+            177
+          ],
+          "samples": 3540,
+          "witness": 938960.1,
+          "maxrss_native": 64339968,
+          "runs": [
+            {
+              "load_ms": 31.853542,
+              "group_ms": 0.010958,
+              "reduce_ms": 5.649792,
+              "total_ms": 37.514292
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+          "process_wall_ms": 50.15208292752504,
+          "launch_offset_ms": 7.455875165760517,
+          "finish_offset_ms": 57.60795809328556
+        },
+        {
+          "backend": "native",
+          "shape": [
+            1,
+            668,
+            177
+          ],
+          "samples": 1770,
+          "witness": -569982.7,
+          "maxrss_native": 43253760,
+          "runs": [
+            {
+              "load_ms": 27.114458,
+              "group_ms": 0.008708,
+              "reduce_ms": 2.74025,
+              "total_ms": 29.863416
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145606_000_0001_2025_10_31_09_22_14_targsweep.nc",
+          "process_wall_ms": 42.95883234590292,
+          "launch_offset_ms": 7.739958353340626,
+          "finish_offset_ms": 50.698790699243546
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            395,
+            177
+          ],
+          "samples": 3540,
+          "witness": -1989315.1,
+          "maxrss_native": 47644672,
+          "runs": [
+            {
+              "load_ms": 21.418208,
+              "group_ms": 0.024708,
+              "reduce_ms": 3.511417,
+              "total_ms": 24.954333
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec9/toltec9_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 33.06420799344778,
+          "launch_offset_ms": 7.8056249767541885,
+          "finish_offset_ms": 40.86983297020197
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            626,
+            177
+          ],
+          "samples": 3540,
+          "witness": -387580.7,
+          "maxrss_native": 63946752,
+          "runs": [
+            {
+              "load_ms": 29.737125,
+              "group_ms": 0.009166,
+              "reduce_ms": 3.962375,
+              "total_ms": 33.708666
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec0/toltec0_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 49.2599168792367,
+          "launch_offset_ms": 13.357083313167095,
+          "finish_offset_ms": 62.61700019240379
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            450,
+            177
+          ],
+          "samples": 3540,
+          "witness": 474794.9,
+          "maxrss_native": 51347456,
+          "runs": [
+            {
+              "load_ms": 28.716417,
+              "group_ms": 0.012833,
+              "reduce_ms": 3.953959,
+              "total_ms": 32.683209
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec7/toltec7_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 42.02787484973669,
+          "launch_offset_ms": 13.838040642440319,
+          "finish_offset_ms": 55.86591549217701
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            264,
+            177
+          ],
+          "samples": 3540,
+          "witness": 52186.4,
+          "maxrss_native": 38240256,
+          "runs": [
+            {
+              "load_ms": 16.668584,
+              "group_ms": 0.013458,
+              "reduce_ms": 2.064083,
+              "total_ms": 18.746125
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec6/toltec6_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 31.6474586725235,
+          "launch_offset_ms": 19.36795748770237,
+          "finish_offset_ms": 51.01541616022587
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            401,
+            177
+          ],
+          "samples": 3540,
+          "witness": 253920.7,
+          "maxrss_native": 48087040,
+          "runs": [
+            {
+              "load_ms": 21.916083,
+              "group_ms": 0.010042,
+              "reduce_ms": 2.663291,
+              "total_ms": 24.589416
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec11/toltec11_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 34.860207699239254,
+          "launch_offset_ms": 23.61300028860569,
+          "finish_offset_ms": 58.473207987844944
+        }
+      ]
+    },
+    {
+      "backend": "native",
+      "trial": 3,
+      "makespan_ms": 69.22441627830267,
+      "launch_spread_ms": 23.330374620854855,
+      "sum_child_peak_rss_native": 676036608,
+      "jobs": [
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            479,
+            177
+          ],
+          "samples": 3540,
+          "witness": 488077.4,
+          "maxrss_native": 53379072,
+          "runs": [
+            {
+              "load_ms": 21.0695,
+              "group_ms": 0.016875,
+              "reduce_ms": 4.498542,
+              "total_ms": 25.584917
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec1/toltec1_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 37.61262446641922,
+          "launch_offset_ms": 0.1504998654127121,
+          "finish_offset_ms": 37.76312433183193
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            626,
+            177
+          ],
+          "samples": 3540,
+          "witness": -387580.7,
+          "maxrss_native": 63963136,
+          "runs": [
+            {
+              "load_ms": 23.773708,
+              "group_ms": 0.012,
+              "reduce_ms": 4.673125,
+              "total_ms": 28.458833
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec0/toltec0_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 39.18916638940573,
+          "launch_offset_ms": 0.2515418455004692,
+          "finish_offset_ms": 39.4407082349062
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            356,
+            177
+          ],
+          "samples": 3540,
+          "witness": -342983.6,
+          "maxrss_native": 44761088,
+          "runs": [
+            {
+              "load_ms": 18.538834,
+              "group_ms": 0.010208,
+              "reduce_ms": 5.451292,
+              "total_ms": 24.000334
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec8/toltec8_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 36.00204177200794,
+          "launch_offset_ms": 3.645000047981739,
+          "finish_offset_ms": 39.64704181998968
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            395,
+            177
+          ],
+          "samples": 3540,
+          "witness": -1989315.1,
+          "maxrss_native": 47529984,
+          "runs": [
+            {
+              "load_ms": 19.913625,
+              "group_ms": 0.010792,
+              "reduce_ms": 6.915833,
+              "total_ms": 26.84025
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec9/toltec9_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 34.90541595965624,
+          "launch_offset_ms": 3.7494590505957603,
+          "finish_offset_ms": 38.654875010252
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            537,
+            177
+          ],
+          "samples": 3540,
+          "witness": 580797.6,
+          "maxrss_native": 57688064,
+          "runs": [
+            {
+              "load_ms": 29.823792,
+              "group_ms": 0.012292,
+              "reduce_ms": 5.380916,
+              "total_ms": 35.217
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec3/toltec3_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 47.14245814830065,
+          "launch_offset_ms": 5.057875066995621,
+          "finish_offset_ms": 52.20033321529627
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            450,
+            177
+          ],
+          "samples": 3540,
+          "witness": 474794.9,
+          "maxrss_native": 51445760,
+          "runs": [
+            {
+              "load_ms": 27.158375,
+              "group_ms": 0.014917,
+              "reduce_ms": 4.597375,
+              "total_ms": 31.770667
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec7/toltec7_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 43.984957970678806,
+          "launch_offset_ms": 6.466583348810673,
+          "finish_offset_ms": 50.45154131948948
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            632,
+            177
+          ],
+          "samples": 3540,
+          "witness": 938960.1,
+          "maxrss_native": 64356352,
+          "runs": [
+            {
+              "load_ms": 30.082333,
+              "group_ms": 0.009667,
+              "reduce_ms": 5.640458,
+              "total_ms": 35.732458
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+          "process_wall_ms": 44.121624901890755,
+          "launch_offset_ms": 6.794708780944347,
+          "finish_offset_ms": 50.9163336828351
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            516,
+            177
+          ],
+          "samples": 3540,
+          "witness": 1055582,
+          "maxrss_native": 56147968,
+          "runs": [
+            {
+              "load_ms": 26.411916,
+              "group_ms": 0.011667,
+              "reduce_ms": 3.957667,
+              "total_ms": 30.38125
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec4/toltec4_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 44.14358455687761,
+          "launch_offset_ms": 11.260499246418476,
+          "finish_offset_ms": 55.40408380329609
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            264,
+            177
+          ],
+          "samples": 3540,
+          "witness": 52186.4,
+          "maxrss_native": 38371328,
+          "runs": [
+            {
+              "load_ms": 16.857708,
+              "group_ms": 0.01425,
+              "reduce_ms": 3.119625,
+              "total_ms": 19.991583
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec6/toltec6_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 28.858625330030918,
+          "launch_offset_ms": 11.382708325982094,
+          "finish_offset_ms": 40.24133365601301
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            444,
+            177
+          ],
+          "samples": 3540,
+          "witness": 769412.7,
+          "maxrss_native": 51134464,
+          "runs": [
+            {
+              "load_ms": 28.338667,
+              "group_ms": 0.01175,
+              "reduce_ms": 3.229125,
+              "total_ms": 31.579542
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec12/toltec12_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 45.150875113904476,
+          "launch_offset_ms": 13.54137435555458,
+          "finish_offset_ms": 58.69224946945906
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            401,
+            177
+          ],
+          "samples": 3540,
+          "witness": 253920.7,
+          "maxrss_native": 48087040,
+          "runs": [
+            {
+              "load_ms": 23.939541,
+              "group_ms": 0.011292,
+              "reduce_ms": 2.977292,
+              "total_ms": 26.928125
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec11/toltec11_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 35.5836246162653,
+          "launch_offset_ms": 17.696624621748924,
+          "finish_offset_ms": 53.28024923801422
+        },
+        {
+          "backend": "native",
+          "shape": [
+            1,
+            668,
+            177
+          ],
+          "samples": 1770,
+          "witness": -569982.7,
+          "maxrss_native": 43253760,
+          "runs": [
+            {
+              "load_ms": 19.984125,
+              "group_ms": 0.004792,
+              "reduce_ms": 2.638291,
+              "total_ms": 22.627208
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145606_000_0001_2025_10_31_09_22_14_targsweep.nc",
+          "process_wall_ms": 38.092250004410744,
+          "launch_offset_ms": 20.530374720692635,
+          "finish_offset_ms": 58.62262472510338
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            513,
+            177
+          ],
+          "samples": 3540,
+          "witness": 650583.5,
+          "maxrss_native": 55918592,
+          "runs": [
+            {
+              "load_ms": 23.02675,
+              "group_ms": 0.009584,
+              "reduce_ms": 4.030125,
+              "total_ms": 27.066459
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec2/toltec2_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 45.7435417920351,
+          "launch_offset_ms": 23.480874486267567,
+          "finish_offset_ms": 69.22441627830267
+        }
+      ]
+    },
+    {
+      "backend": "tolteca",
+      "trial": 3,
+      "makespan_ms": 3506.7704590037465,
+      "launch_spread_ms": 18.50845944136381,
+      "sum_child_peak_rss_native": 3573235712,
+      "jobs": [
+        {
+          "backend": "tolteca",
+          "shape": [
+            1,
+            668,
+            177
+          ],
+          "samples": 1770,
+          "import_ms": 2839.719249866903,
+          "first_ready_ms": 2922.8325840085745,
+          "witness": -569982.7,
+          "runs": [
+            {
+              "open_ms": 3.8293329998850822,
+              "materialize_ms": 0.0006249174475669861,
+              "reduce_ms": 69.02329251170158,
+              "handoff_ms": 1.5874998643994331,
+              "total_ms": 74.44075029343367
+            }
+          ],
+          "maxrss_native": 268697600,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145606_000_0001_2025_10_31_09_22_14_targsweep.nc",
+          "process_wall_ms": 3404.4267497956753,
+          "launch_offset_ms": 0.16087479889392853,
+          "finish_offset_ms": 3404.587624594569
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            395,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2851.073583588004,
+          "first_ready_ms": 2947.0891654491425,
+          "witness": -1989315.1,
+          "runs": [
+            {
+              "open_ms": 3.383999690413475,
+              "materialize_ms": 0.0005830079317092896,
+              "reduce_ms": 85.49441676586866,
+              "handoff_ms": 0.7106661796569824,
+              "total_ms": 89.58966564387083
+            }
+          ],
+          "maxrss_native": 269828096,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec9/toltec9_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3420.0963340699673,
+          "launch_offset_ms": 0.28899963945150375,
+          "finish_offset_ms": 3420.385333709419
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            513,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2886.248833499849,
+          "first_ready_ms": 2997.406749986112,
+          "witness": 650583.5,
+          "runs": [
+            {
+              "open_ms": 3.4066662192344666,
+              "materialize_ms": 0.00037439167499542236,
+              "reduce_ms": 96.82570956647396,
+              "handoff_ms": 1.2245411053299904,
+              "total_ms": 101.45729128271341
+            }
+          ],
+          "maxrss_native": 275562496,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec2/toltec2_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3465.132165700197,
+          "launch_offset_ms": 3.2798340544104576,
+          "finish_offset_ms": 3468.4119997546077
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            626,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2853.9593340829015,
+          "first_ready_ms": 3003.284583799541,
+          "witness": -387580.7,
+          "runs": [
+            {
+              "open_ms": 5.700084380805492,
+              "materialize_ms": 0.001000240445137024,
+              "reduce_ms": 133.11199937015772,
+              "handoff_ms": 2.5706253945827484,
+              "total_ms": 141.3837093859911
+            }
+          ],
+          "maxrss_native": 288817152,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec0/toltec0_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3461.255833506584,
+          "launch_offset_ms": 4.624583758413792,
+          "finish_offset_ms": 3465.880417264998
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            264,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2802.027916535735,
+          "first_ready_ms": 2884.81991738081,
+          "witness": 52186.4,
+          "runs": [
+            {
+              "open_ms": 3.902542404830456,
+              "materialize_ms": 0.000500120222568512,
+              "reduce_ms": 69.38870716840029,
+              "handoff_ms": 0.6074178963899612,
+              "total_ms": 73.89916758984327
+            }
+          ],
+          "maxrss_native": 267337728,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec6/toltec6_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3336.9314586743712,
+          "launch_offset_ms": 4.879250191152096,
+          "finish_offset_ms": 3341.8107088655233
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            479,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2849.9051677063107,
+          "first_ready_ms": 2959.6118750050664,
+          "witness": 488077.4,
+          "runs": [
+            {
+              "open_ms": 3.4855827689170837,
+              "materialize_ms": 0.0004172325134277344,
+              "reduce_ms": 93.14579144120216,
+              "handoff_ms": 0.8226661011576653,
+              "total_ms": 97.45445754379034
+            }
+          ],
+          "maxrss_native": 275496960,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec1/toltec1_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3448.4660420566797,
+          "launch_offset_ms": 7.8113749623298645,
+          "finish_offset_ms": 3456.2774170190096
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            632,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2773.643583059311,
+          "first_ready_ms": 2911.7727912962437,
+          "witness": 938960.1,
+          "runs": [
+            {
+              "open_ms": 3.6586662754416466,
+              "materialize_ms": 0.0007087364792823792,
+              "reduce_ms": 121.93762511014938,
+              "handoff_ms": 0.9234165772795677,
+              "total_ms": 126.52041669934988
+            }
+          ],
+          "maxrss_native": 287604736,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+          "process_wall_ms": 3395.89758310467,
+          "launch_offset_ms": 7.965791970491409,
+          "finish_offset_ms": 3403.8633750751615
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            401,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2912.754749879241,
+          "first_ready_ms": 3057.0267075672746,
+          "witness": 253920.7,
+          "runs": [
+            {
+              "open_ms": 5.90458232909441,
+              "materialize_ms": 0.001000240445137024,
+              "reduce_ms": 128.20420786738396,
+              "handoff_ms": 0.6710002198815346,
+              "total_ms": 134.78079065680504
+            }
+          ],
+          "maxrss_native": 269664256,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec11/toltec11_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3489.961249753833,
+          "launch_offset_ms": 10.86620893329382,
+          "finish_offset_ms": 3500.8274586871266
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            450,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2815.926124341786,
+          "first_ready_ms": 2923.251500353217,
+          "witness": 474794.9,
+          "runs": [
+            {
+              "open_ms": 5.895874463021755,
+              "materialize_ms": 0.001000240445137024,
+              "reduce_ms": 91.51375014334917,
+              "handoff_ms": 0.775165855884552,
+              "total_ms": 98.18579070270061
+            }
+          ],
+          "maxrss_native": 273219584,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec7/toltec7_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3399.955957196653,
+          "launch_offset_ms": 12.902417220175266,
+          "finish_offset_ms": 3412.858374416828
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            356,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2775.024125352502,
+          "first_ready_ms": 2882.851792499423,
+          "witness": -342983.6,
+          "runs": [
+            {
+              "open_ms": 3.331124782562256,
+              "materialize_ms": 0.0003334134817123413,
+              "reduce_ms": 94.50941625982523,
+              "handoff_ms": 0.6307084113359451,
+              "total_ms": 98.47158286720514
+            }
+          ],
+          "maxrss_native": 268435456,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec8/toltec8_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3387.7964997664094,
+          "launch_offset_ms": 14.403458684682846,
+          "finish_offset_ms": 3402.1999584510922
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            516,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2843.73708255589,
+          "first_ready_ms": 2983.9281253516674,
+          "witness": 1055582.0,
+          "runs": [
+            {
+              "open_ms": 6.942125037312508,
+              "materialize_ms": 0.0006249174475669861,
+              "reduce_ms": 122.42004089057446,
+              "handoff_ms": 0.8327094838023186,
+              "total_ms": 130.19550032913685
+            }
+          ],
+          "maxrss_native": 277184512,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec4/toltec4_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3443.6776665970683,
+          "launch_offset_ms": 16.53841696679592,
+          "finish_offset_ms": 3460.2160835638642
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            444,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2908.186792396009,
+          "first_ready_ms": 3036.2373339012265,
+          "witness": 769412.7,
+          "runs": [
+            {
+              "open_ms": 3.861917182803154,
+              "materialize_ms": 0.0005830079317092896,
+              "reduce_ms": 113.43454197049141,
+              "handoff_ms": 0.6716670468449593,
+              "total_ms": 117.96870920807123
+            }
+          ],
+          "maxrss_native": 272809984,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec12/toltec12_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3474.0252923220396,
+          "launch_offset_ms": 18.276999704539776,
+          "finish_offset_ms": 3492.3022920265794
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            537,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2907.050042413175,
+          "first_ready_ms": 3053.6594577133656,
+          "witness": 580797.6,
+          "runs": [
+            {
+              "open_ms": 3.896709531545639,
+              "materialize_ms": 0.00024959444999694824,
+              "reduce_ms": 129.8256255686283,
+              "handoff_ms": 0.8926652371883392,
+              "total_ms": 134.6152499318123
+            }
+          ],
+          "maxrss_native": 278577152,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec3/toltec3_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3488.1011247634888,
+          "launch_offset_ms": 18.66933424025774,
+          "finish_offset_ms": 3506.7704590037465
+        }
+      ]
+    },
+    {
+      "backend": "native",
+      "trial": 4,
+      "makespan_ms": 62.5982079654932,
+      "launch_spread_ms": 22.18224946409464,
+      "sum_child_peak_rss_native": 675971072,
+      "jobs": [
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            632,
+            177
+          ],
+          "samples": 3540,
+          "witness": 938960.1,
+          "maxrss_native": 64339968,
+          "runs": [
+            {
+              "load_ms": 33.09875,
+              "group_ms": 0.014958,
+              "reduce_ms": 5.153417,
+              "total_ms": 38.267125
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+          "process_wall_ms": 50.251624546945095,
+          "launch_offset_ms": 0.16350019723176956,
+          "finish_offset_ms": 50.415124744176865
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            516,
+            177
+          ],
+          "samples": 3540,
+          "witness": 1055582,
+          "maxrss_native": 56115200,
+          "runs": [
+            {
+              "load_ms": 29.456791,
+              "group_ms": 0.015875,
+              "reduce_ms": 3.9345,
+              "total_ms": 33.407166
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec4/toltec4_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 44.04074978083372,
+          "launch_offset_ms": 1.6161249950528145,
+          "finish_offset_ms": 45.656874775886536
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            356,
+            177
+          ],
+          "samples": 3540,
+          "witness": -342983.6,
+          "maxrss_native": 44826624,
+          "runs": [
+            {
+              "load_ms": 16.886666,
+              "group_ms": 0.020834,
+              "reduce_ms": 4.148375,
+              "total_ms": 21.055875
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec8/toltec8_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 33.38600043207407,
+          "launch_offset_ms": 1.871999353170395,
+          "finish_offset_ms": 35.257999785244465
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            401,
+            177
+          ],
+          "samples": 3540,
+          "witness": 253920.7,
+          "maxrss_native": 47955968,
+          "runs": [
+            {
+              "load_ms": 30.845458,
+              "group_ms": 0.022833,
+              "reduce_ms": 3.602375,
+              "total_ms": 34.470666
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec11/toltec11_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 44.24391593784094,
+          "launch_offset_ms": 2.008916810154915,
+          "finish_offset_ms": 46.25283274799585
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            444,
+            177
+          ],
+          "samples": 3540,
+          "witness": 769412.7,
+          "maxrss_native": 51167232,
+          "runs": [
+            {
+              "load_ms": 22.848417,
+              "group_ms": 0.024791,
+              "reduce_ms": 4.857417,
+              "total_ms": 27.730625
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec12/toltec12_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 36.895084194839,
+          "launch_offset_ms": 6.746457889676094,
+          "finish_offset_ms": 43.641542084515095
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            264,
+            177
+          ],
+          "samples": 3540,
+          "witness": 52186.4,
+          "maxrss_native": 38338560,
+          "runs": [
+            {
+              "load_ms": 18.423708,
+              "group_ms": 0.013125,
+              "reduce_ms": 2.411125,
+              "total_ms": 20.847958
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec6/toltec6_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 29.420416802167892,
+          "launch_offset_ms": 8.385333232581615,
+          "finish_offset_ms": 37.80575003474951
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            450,
+            177
+          ],
+          "samples": 3540,
+          "witness": 474794.9,
+          "maxrss_native": 51478528,
+          "runs": [
+            {
+              "load_ms": 31.127042,
+              "group_ms": 0.013208,
+              "reduce_ms": 3.317125,
+              "total_ms": 34.457375
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec7/toltec7_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 42.90508385747671,
+          "launch_offset_ms": 9.81395784765482,
+          "finish_offset_ms": 52.71904170513153
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            537,
+            177
+          ],
+          "samples": 3540,
+          "witness": 580797.6,
+          "maxrss_native": 57622528,
+          "runs": [
+            {
+              "load_ms": 30.585583,
+              "group_ms": 0.01075,
+              "reduce_ms": 3.791167,
+              "total_ms": 34.3875
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec3/toltec3_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 48.20975009351969,
+          "launch_offset_ms": 11.589874513447285,
+          "finish_offset_ms": 59.79962460696697
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            395,
+            177
+          ],
+          "samples": 3540,
+          "witness": -1989315.1,
+          "maxrss_native": 47562752,
+          "runs": [
+            {
+              "load_ms": 26.782166,
+              "group_ms": 0.015667,
+              "reduce_ms": 2.977583,
+              "total_ms": 29.775416
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec9/toltec9_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 39.24945741891861,
+          "launch_offset_ms": 11.91562507301569,
+          "finish_offset_ms": 51.1650824919343
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            626,
+            177
+          ],
+          "samples": 3540,
+          "witness": -387580.7,
+          "maxrss_native": 63995904,
+          "runs": [
+            {
+              "load_ms": 34.361041,
+              "group_ms": 0.012792,
+              "reduce_ms": 4.557542,
+              "total_ms": 38.931375
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec0/toltec0_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 50.452208146452904,
+          "launch_offset_ms": 12.145999819040298,
+          "finish_offset_ms": 62.5982079654932
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            513,
+            177
+          ],
+          "samples": 3540,
+          "witness": 650583.5,
+          "maxrss_native": 55902208,
+          "runs": [
+            {
+              "load_ms": 23.305708,
+              "group_ms": 0.008042,
+              "reduce_ms": 3.552541,
+              "total_ms": 26.866291
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec2/toltec2_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 46.386041678488255,
+          "launch_offset_ms": 14.98908270150423,
+          "finish_offset_ms": 61.375124379992485
+        },
+        {
+          "backend": "native",
+          "shape": [
+            2,
+            479,
+            177
+          ],
+          "samples": 3540,
+          "witness": 488077.4,
+          "maxrss_native": 53460992,
+          "runs": [
+            {
+              "load_ms": 26.640917,
+              "group_ms": 0.011625,
+              "reduce_ms": 3.327833,
+              "total_ms": 29.980375
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec1/toltec1_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 42.084249667823315,
+          "launch_offset_ms": 18.347958102822304,
+          "finish_offset_ms": 60.43220777064562
+        },
+        {
+          "backend": "native",
+          "shape": [
+            1,
+            668,
+            177
+          ],
+          "samples": 1770,
+          "witness": -569982.7,
+          "maxrss_native": 43204608,
+          "runs": [
+            {
+              "load_ms": 20.446792,
+              "group_ms": 0.003417,
+              "reduce_ms": 2.425,
+              "total_ms": 22.875209
+            }
+          ],
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145606_000_0001_2025_10_31_09_22_14_targsweep.nc",
+          "process_wall_ms": 31.81316703557968,
+          "launch_offset_ms": 22.34574966132641,
+          "finish_offset_ms": 54.15891669690609
+        }
+      ]
+    },
+    {
+      "backend": "tolteca",
+      "trial": 4,
+      "makespan_ms": 3491.485709324479,
+      "launch_spread_ms": 23.061917163431644,
+      "sum_child_peak_rss_native": 3577266176,
+      "jobs": [
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            537,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2917.946874164045,
+          "first_ready_ms": 3030.1855420693755,
+          "witness": 580797.6,
+          "runs": [
+            {
+              "open_ms": 3.5160407423973083,
+              "materialize_ms": 0.000500120222568512,
+              "reduce_ms": 99.46170914918184,
+              "handoff_ms": 0.7162084802985191,
+              "total_ms": 103.69445849210024
+            }
+          ],
+          "maxrss_native": 278265856,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec3/toltec3_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3467.8180422633886,
+          "launch_offset_ms": 0.14675036072731018,
+          "finish_offset_ms": 3467.964792624116
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            444,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2778.5993749275804,
+          "first_ready_ms": 2876.810459420085,
+          "witness": 769412.7,
+          "runs": [
+            {
+              "open_ms": 4.4647082686424255,
+              "materialize_ms": 0.0004991888999938965,
+              "reduce_ms": 86.65587566792965,
+              "handoff_ms": 0.6545418873429298,
+              "total_ms": 91.775625012815
+            }
+          ],
+          "maxrss_native": 273317888,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec12/toltec12_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3343.429708853364,
+          "launch_offset_ms": 0.26637502014636993,
+          "finish_offset_ms": 3343.6960838735104
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            401,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2870.6324994564056,
+          "first_ready_ms": 2998.3445843681693,
+          "witness": 253920.7,
+          "runs": [
+            {
+              "open_ms": 7.16050062328577,
+              "materialize_ms": 0.0009154900908470154,
+              "reduce_ms": 106.62337485700846,
+              "handoff_ms": 0.6942097097635269,
+              "total_ms": 114.4790006801486
+            }
+          ],
+          "maxrss_native": 270499840,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec11/toltec11_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3464.655166491866,
+          "launch_offset_ms": 1.7616255208849907,
+          "finish_offset_ms": 3466.416792012751
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            632,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2822.1653746441007,
+          "first_ready_ms": 2943.1824581697583,
+          "witness": 938960.1,
+          "runs": [
+            {
+              "open_ms": 3.5161254927515984,
+              "materialize_ms": 0.0005420297384262085,
+              "reduce_ms": 109.12616550922394,
+              "handoff_ms": 0.6815837696194649,
+              "total_ms": 113.32441680133343
+            }
+          ],
+          "maxrss_native": 284868608,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+          "process_wall_ms": 3437.8554159775376,
+          "launch_offset_ms": 4.927459172904491,
+          "finish_offset_ms": 3442.782875150442
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            395,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2817.2210417687893,
+          "first_ready_ms": 2926.775165833533,
+          "witness": -1989315.1,
+          "runs": [
+            {
+              "open_ms": 3.405916504561901,
+              "materialize_ms": 0.0004172325134277344,
+              "reduce_ms": 98.62362500280142,
+              "handoff_ms": 0.8409572765231133,
+              "total_ms": 102.87091601639986
+            }
+          ],
+          "maxrss_native": 272695296,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec9/toltec9_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3415.5399994924664,
+          "launch_offset_ms": 6.548667326569557,
+          "finish_offset_ms": 3422.088666819036
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            1,
+            668,
+            177
+          ],
+          "samples": 1770,
+          "import_ms": 2732.2306660935283,
+          "first_ready_ms": 2795.942417345941,
+          "witness": -569982.7,
+          "runs": [
+            {
+              "open_ms": 4.613666795194149,
+              "materialize_ms": 0.0005830079317092896,
+              "reduce_ms": 49.599749967455864,
+              "handoff_ms": 0.5985423922538757,
+              "total_ms": 54.8125421628356
+            }
+          ],
+          "maxrss_native": 267157504,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145606_000_0001_2025_10_31_09_22_14_targsweep.nc",
+          "process_wall_ms": 3310.5656253173947,
+          "launch_offset_ms": 6.673334166407585,
+          "finish_offset_ms": 3317.2389594838023
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            479,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2812.611292116344,
+          "first_ready_ms": 2940.5492087826133,
+          "witness": 488077.4,
+          "runs": [
+            {
+              "open_ms": 8.384167216718197,
+              "materialize_ms": 0.0009573996067047119,
+              "reduce_ms": 98.14883302897215,
+              "handoff_ms": 0.9110840037465096,
+              "total_ms": 107.44504164904356
+            }
+          ],
+          "maxrss_native": 275939328,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec1/toltec1_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3422.8067910298705,
+          "launch_offset_ms": 6.849584169685841,
+          "finish_offset_ms": 3429.6563751995564
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            356,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2934.9317913874984,
+          "first_ready_ms": 3064.6891249343753,
+          "witness": -342983.6,
+          "runs": [
+            {
+              "open_ms": 11.553999967873096,
+              "materialize_ms": 0.0005830079317092896,
+              "reduce_ms": 108.98004192858934,
+              "handoff_ms": 0.7001664489507675,
+              "total_ms": 121.23479135334492
+            }
+          ],
+          "maxrss_native": 268025856,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec8/toltec8_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3475.6735833361745,
+          "launch_offset_ms": 11.355167254805565,
+          "finish_offset_ms": 3487.02875059098
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            450,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2783.0769577994943,
+          "first_ready_ms": 2877.4492917582393,
+          "witness": 474794.9,
+          "runs": [
+            {
+              "open_ms": 3.657124936580658,
+              "materialize_ms": 0.000541098415851593,
+              "reduce_ms": 82.10329245775938,
+              "handoff_ms": 0.805417075753212,
+              "total_ms": 86.5663755685091
+            }
+          ],
+          "maxrss_native": 274743296,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec7/toltec7_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3348.9009579643607,
+          "launch_offset_ms": 13.116542249917984,
+          "finish_offset_ms": 3362.0175002142787
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            516,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2784.216582775116,
+          "first_ready_ms": 2886.344375088811,
+          "witness": 1055582.0,
+          "runs": [
+            {
+              "open_ms": 4.020916298031807,
+              "materialize_ms": 0.0006668269634246826,
+              "reduce_ms": 83.95691681653261,
+              "handoff_ms": 1.8684165552258492,
+              "total_ms": 89.84691649675369
+            }
+          ],
+          "maxrss_native": 277970944,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec4/toltec4_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3381.9052074104548,
+          "launch_offset_ms": 15.291084535419941,
+          "finish_offset_ms": 3397.1962919458747
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            626,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2812.295790761709,
+          "first_ready_ms": 2948.6681250855327,
+          "witness": -387580.7,
+          "runs": [
+            {
+              "open_ms": 4.052500240504742,
+              "materialize_ms": 0.00037532299757003784,
+              "reduce_ms": 118.9386248588562,
+              "handoff_ms": 2.147166058421135,
+              "total_ms": 125.13866648077965
+            }
+          ],
+          "maxrss_native": 288800768,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec0/toltec0_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3425.1125417649746,
+          "launch_offset_ms": 17.126167193055153,
+          "finish_offset_ms": 3442.2387089580297
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            513,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2892.928833141923,
+          "first_ready_ms": 3030.746082775295,
+          "witness": 650583.5,
+          "runs": [
+            {
+              "open_ms": 6.8330420181155205,
+              "materialize_ms": 0.0003334134817123413,
+              "reduce_ms": 123.70079196989536,
+              "handoff_ms": 0.9019579738378525,
+              "total_ms": 131.43612537533045
+            }
+          ],
+          "maxrss_native": 276725760,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec2/toltec2_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3470.32920923084,
+          "launch_offset_ms": 21.156500093638897,
+          "finish_offset_ms": 3491.485709324479
+        },
+        {
+          "backend": "tolteca",
+          "shape": [
+            2,
+            264,
+            177
+          ],
+          "samples": 3540,
+          "import_ms": 2828.7707921117544,
+          "first_ready_ms": 2943.383000791073,
+          "witness": 52186.4,
+          "runs": [
+            {
+              "open_ms": 5.448582582175732,
+              "materialize_ms": 0.001000240445137024,
+              "reduce_ms": 87.85595931112766,
+              "handoff_ms": 0.7968749850988388,
+              "total_ms": 94.10241711884737
+            }
+          ],
+          "maxrss_native": 268255232,
+          "profile_ms": {},
+          "profile_calls": {},
+          "versions": {
+            "python": "3.13.9",
+            "numpy": "2.5.2",
+            "xarray": "2026.7.0",
+            "netCDF4": "1.7.4"
+          },
+          "file": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec6/toltec6_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+          "process_wall_ms": 3432.757457718253,
+          "launch_offset_ms": 23.208667524158955,
+          "finish_offset_ms": 3455.966125242412
+        }
+      ]
+    }
+  ],
+  "diagnostic_profiles": [
+    {
+      "backend": "tolteca",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "import_ms": 1777.7237072587013,
+      "first_ready_ms": 1861.561625264585,
+      "witness": 2813698.7,
+      "runs": [
+        {
+          "open_ms": 3.8481662049889565,
+          "materialize_ms": 0.0003334134817123413,
+          "reduce_ms": 71.71820942312479,
+          "handoff_ms": 0.8412078022956848,
+          "total_ms": 76.40791684389114
+        },
+        {
+          "open_ms": 2.930333837866783,
+          "materialize_ms": 0.00024959444999694824,
+          "reduce_ms": 68.92366707324982,
+          "handoff_ms": 0.7087076082825661,
+          "total_ms": 72.56295811384916
+        },
+        {
+          "open_ms": 3.034125082194805,
+          "materialize_ms": 0.00012479722499847412,
+          "reduce_ms": 67.5080418586731,
+          "handoff_ms": 0.6554583087563515,
+          "total_ms": 71.19775004684925
+        }
+      ],
+      "maxrss_native": 312754176,
+      "profile_ms": {
+        "read:Data.Toltec.LoFreq": 4.750792868435383,
+        "unique": 0.4310430958867073,
+        "read:Header.Toltec.LoCenterFreq": 0.19575003534555435,
+        "read:Data.Toltec.Is": 9.47591569274664,
+        "read:Data.Toltec.Qs": 9.541749954223633,
+        "mean": 14.659279957413673,
+        "std": 38.20665739476681,
+        "read:Header.Toltec.RoachIndex": 0.490373931825161,
+        "read:Header.Toltec.CompileTime": 0.21504424512386322,
+        "read:Header.Toltec.ObsStartTime": 0.18854066729545593,
+        "read:Header.Toltec.ObsEndTime": 0.18445681780576706,
+        "read:Header.Toltec.RepeatLevel": 0.20041689276695251,
+        "read:Header.Toltec.HwpInstalled": 0.19529461860656738,
+        "read:Header.Toltec.RoachKatcpMacAddr": 0.2849167212843895,
+        "read:Header.Toltec.SynthSerialNum": 0.24137459695339203,
+        "read:Header.Toltec.AttenSerialNum": 0.2248752862215042,
+        "read:Header.Toltec.Filename": 0.23299921303987503,
+        "read:Header.Toltec.MaxNumTones": 0.216667540371418,
+        "read:Header.Toltec.NumKidsActual": 0.1872926950454712,
+        "read:Header.Toltec.ObsType": 0.3826683387160301,
+        "read:Header.Toltec.SelectedMask": 0.20195916295051575,
+        "read:Header.Toltec.Master": 0.19962340593338013,
+        "read:Header.Toltec.ObsNum": 0.20212680101394653,
+        "read:Header.Toltec.SubObsNum": 0.20425021648406982,
+        "read:Header.Toltec.ScanNum": 0.17387699335813522,
+        "read:Header.Toltec.TargSweepObsNum": 0.1919204369187355,
+        "read:Header.Toltec.TargSweepSubObsNum": 0.18412712961435318,
+        "read:Header.Toltec.TargSweepScanNum": 0.1767091453075409,
+        "read:Header.Toltec.FpgaFreq": 0.20187348127365112,
+        "read:Header.Toltec.AccumLen": 0.1921253278851509,
+        "read:Header.Toltec.SampleFreq": 0.19191578030586243,
+        "read:Header.Toltec.SenseAtten": 0.18387287855148315,
+        "read:Header.Toltec.DriveAtten": 0.26462506502866745,
+        "read:Header.Toltec.Xloc": 0.3262059763073921,
+        "read:Header.Toltec.Yloc": 0.2670399844646454,
+        "read:Header.Toltec.ToneFreq": 0.3067087382078171,
+        "read:Header.Toltec.ToneAmp": 0.3160852938890457,
+        "read:Header.Toltec.ToneMask": 0.27075130492448807,
+        "read:Header.Toltec.TonePhase": 0.2679610624909401,
+        "read:Header.Toltec.ToneAmpsMode": 0.21449849009513855,
+        "read:Header.Toltec.ModelParamsHeader": 0.278666615486145,
+        "read:Header.Toltec.ModelParams": 0.46029407531023026,
+        "read:Header.Toltec.NumSweepSteps": 0.2260832116007805,
+        "read:Header.Toltec.NumSamplesPerSweepStep": 0.1854998990893364,
+        "read:Header.Toltec.AdcSnapData": 0.31012482941150665
+      },
+      "profile_calls": {
+        "read:Data.Toltec.LoFreq": 3,
+        "unique": 6,
+        "read:Header.Toltec.LoCenterFreq": 3,
+        "read:Data.Toltec.Is": 6,
+        "read:Data.Toltec.Qs": 6,
+        "mean": 2124,
+        "std": 2124,
+        "read:Header.Toltec.RoachIndex": 6,
+        "read:Header.Toltec.CompileTime": 6,
+        "read:Header.Toltec.ObsStartTime": 6,
+        "read:Header.Toltec.ObsEndTime": 6,
+        "read:Header.Toltec.RepeatLevel": 6,
+        "read:Header.Toltec.HwpInstalled": 6,
+        "read:Header.Toltec.RoachKatcpMacAddr": 6,
+        "read:Header.Toltec.SynthSerialNum": 6,
+        "read:Header.Toltec.AttenSerialNum": 6,
+        "read:Header.Toltec.Filename": 6,
+        "read:Header.Toltec.MaxNumTones": 6,
+        "read:Header.Toltec.NumKidsActual": 6,
+        "read:Header.Toltec.ObsType": 6,
+        "read:Header.Toltec.SelectedMask": 6,
+        "read:Header.Toltec.Master": 6,
+        "read:Header.Toltec.ObsNum": 6,
+        "read:Header.Toltec.SubObsNum": 6,
+        "read:Header.Toltec.ScanNum": 6,
+        "read:Header.Toltec.TargSweepObsNum": 6,
+        "read:Header.Toltec.TargSweepSubObsNum": 6,
+        "read:Header.Toltec.TargSweepScanNum": 6,
+        "read:Header.Toltec.FpgaFreq": 6,
+        "read:Header.Toltec.AccumLen": 6,
+        "read:Header.Toltec.SampleFreq": 6,
+        "read:Header.Toltec.SenseAtten": 6,
+        "read:Header.Toltec.DriveAtten": 6,
+        "read:Header.Toltec.Xloc": 6,
+        "read:Header.Toltec.Yloc": 6,
+        "read:Header.Toltec.ToneFreq": 6,
+        "read:Header.Toltec.ToneAmp": 6,
+        "read:Header.Toltec.ToneMask": 6,
+        "read:Header.Toltec.TonePhase": 6,
+        "read:Header.Toltec.ToneAmpsMode": 6,
+        "read:Header.Toltec.ModelParamsHeader": 6,
+        "read:Header.Toltec.ModelParams": 6,
+        "read:Header.Toltec.NumSweepSteps": 6,
+        "read:Header.Toltec.NumSamplesPerSweepStep": 6,
+        "read:Header.Toltec.AdcSnapData": 6
+      },
+      "versions": {
+        "python": "3.13.9",
+        "numpy": "2.5.2",
+        "xarray": "2026.7.0",
+        "netCDF4": "1.7.4"
+      },
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 2225.205458700657,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 2225.205458700657
+    },
+    {
+      "backend": "tolteca-eager",
+      "shape": [
+        2,
+        632,
+        177
+      ],
+      "samples": 3540,
+      "import_ms": 1747.0965422689915,
+      "first_ready_ms": 1830.5629584938288,
+      "witness": 2813698.7,
+      "runs": [
+        {
+          "open_ms": 3.4614577889442444,
+          "materialize_ms": 8.314416743814945,
+          "reduce_ms": 63.770500011742115,
+          "handoff_ms": 0.7804585620760918,
+          "total_ms": 76.3268331065774
+        },
+        {
+          "open_ms": 2.634666860103607,
+          "materialize_ms": 7.8507075086236,
+          "reduce_ms": 63.06004244834185,
+          "handoff_ms": 0.6200410425662994,
+          "total_ms": 74.16545785963535
+        },
+        {
+          "open_ms": 2.757083624601364,
+          "materialize_ms": 8.521875366568565,
+          "reduce_ms": 61.60783302038908,
+          "handoff_ms": 0.608416274189949,
+          "total_ms": 73.49520828574896
+        }
+      ],
+      "maxrss_native": 327778304,
+      "profile_ms": {
+        "unique": 0.4325835034251213,
+        "read:Header.Toltec.LoCenterFreq": 0.1942906528711319,
+        "mean": 15.04216343164444,
+        "std": 39.35505170375109,
+        "read:Header.Toltec.RoachIndex": 0.4517091438174248,
+        "read:Header.Toltec.CompileTime": 0.24166610091924667,
+        "read:Header.Toltec.ObsStartTime": 0.2898741513490677,
+        "read:Header.Toltec.ObsEndTime": 0.24354178458452225,
+        "read:Header.Toltec.RepeatLevel": 0.19729137420654297,
+        "read:Header.Toltec.HwpInstalled": 0.202166847884655,
+        "read:Header.Toltec.RoachKatcpMacAddr": 0.24950038641691208,
+        "read:Header.Toltec.SynthSerialNum": 0.22183265537023544,
+        "read:Header.Toltec.AttenSerialNum": 0.2142488956451416,
+        "read:Header.Toltec.Filename": 0.26791635900735855,
+        "read:Header.Toltec.MaxNumTones": 0.20691845566034317,
+        "read:Header.Toltec.NumKidsActual": 0.26175007224082947,
+        "read:Header.Toltec.ObsType": 0.21841656416654587,
+        "read:Header.Toltec.SelectedMask": 0.188375823199749,
+        "read:Header.Toltec.Master": 0.20395871251821518,
+        "read:Header.Toltec.ObsNum": 0.1859581097960472,
+        "read:Header.Toltec.SubObsNum": 0.18079113215208054,
+        "read:Header.Toltec.ScanNum": 0.17324741929769516,
+        "read:Header.Toltec.TargSweepObsNum": 0.17516687512397766,
+        "read:Header.Toltec.TargSweepSubObsNum": 0.19087549299001694,
+        "read:Header.Toltec.TargSweepScanNum": 0.18545892089605331,
+        "read:Header.Toltec.FpgaFreq": 0.1787915825843811,
+        "read:Header.Toltec.AccumLen": 0.19979197531938553,
+        "read:Header.Toltec.SampleFreq": 0.1743752509355545,
+        "read:Header.Toltec.SenseAtten": 0.2077920362353325,
+        "read:Header.Toltec.DriveAtten": 0.17737504094839096,
+        "read:Header.Toltec.Xloc": 0.25287456810474396,
+        "read:Header.Toltec.Yloc": 0.23312494158744812,
+        "read:Header.Toltec.ToneFreq": 0.3960421308875084,
+        "read:Header.Toltec.ToneAmp": 0.3749169409275055,
+        "read:Header.Toltec.ToneMask": 0.27525052428245544,
+        "read:Header.Toltec.TonePhase": 0.25741755962371826,
+        "read:Header.Toltec.ToneAmpsMode": 0.2526231110095978,
+        "read:Header.Toltec.ModelParamsHeader": 0.3979606553912163,
+        "read:Header.Toltec.ModelParams": 0.5058338865637779,
+        "read:Header.Toltec.NumSweepSteps": 0.24858210235834122,
+        "read:Header.Toltec.NumSamplesPerSweepStep": 0.21999888122081757,
+        "read:Header.Toltec.AdcSnapData": 0.3449590876698494
+      },
+      "profile_calls": {
+        "unique": 6,
+        "read:Header.Toltec.LoCenterFreq": 3,
+        "mean": 2124,
+        "std": 2124,
+        "read:Header.Toltec.RoachIndex": 6,
+        "read:Header.Toltec.CompileTime": 6,
+        "read:Header.Toltec.ObsStartTime": 6,
+        "read:Header.Toltec.ObsEndTime": 6,
+        "read:Header.Toltec.RepeatLevel": 6,
+        "read:Header.Toltec.HwpInstalled": 6,
+        "read:Header.Toltec.RoachKatcpMacAddr": 6,
+        "read:Header.Toltec.SynthSerialNum": 6,
+        "read:Header.Toltec.AttenSerialNum": 6,
+        "read:Header.Toltec.Filename": 6,
+        "read:Header.Toltec.MaxNumTones": 6,
+        "read:Header.Toltec.NumKidsActual": 6,
+        "read:Header.Toltec.ObsType": 6,
+        "read:Header.Toltec.SelectedMask": 6,
+        "read:Header.Toltec.Master": 6,
+        "read:Header.Toltec.ObsNum": 6,
+        "read:Header.Toltec.SubObsNum": 6,
+        "read:Header.Toltec.ScanNum": 6,
+        "read:Header.Toltec.TargSweepObsNum": 6,
+        "read:Header.Toltec.TargSweepSubObsNum": 6,
+        "read:Header.Toltec.TargSweepScanNum": 6,
+        "read:Header.Toltec.FpgaFreq": 6,
+        "read:Header.Toltec.AccumLen": 6,
+        "read:Header.Toltec.SampleFreq": 6,
+        "read:Header.Toltec.SenseAtten": 6,
+        "read:Header.Toltec.DriveAtten": 6,
+        "read:Header.Toltec.Xloc": 6,
+        "read:Header.Toltec.Yloc": 6,
+        "read:Header.Toltec.ToneFreq": 6,
+        "read:Header.Toltec.ToneAmp": 6,
+        "read:Header.Toltec.ToneMask": 6,
+        "read:Header.Toltec.TonePhase": 6,
+        "read:Header.Toltec.ToneAmpsMode": 6,
+        "read:Header.Toltec.ModelParamsHeader": 6,
+        "read:Header.Toltec.ModelParams": 6,
+        "read:Header.Toltec.NumSweepSteps": 6,
+        "read:Header.Toltec.NumSamplesPerSweepStep": 6,
+        "read:Header.Toltec.AdcSnapData": 6
+      },
+      "versions": {
+        "python": "3.13.9",
+        "numpy": "2.5.2",
+        "xarray": "2026.7.0",
+        "netCDF4": "1.7.4"
+      },
+      "file": "/Users/ma/Codes/toltec/dev_toltec/python/tolteca_ref_data/data_lmt/toltec/tcs/toltec0/toltec0_145609_000_0001_2025_10_31_09_26_59_tune.nc",
+      "process_wall_ms": 2192.1241246163845,
+      "launch_offset_ms": 0,
+      "finish_offset_ms": 2192.1241246163845
+    }
+  ]
+}

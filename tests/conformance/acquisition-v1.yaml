@@ -1,0 +1,171 @@
+# Hand-specified expectations shared by independent C++ and Python implementations.
+# Do not regenerate expected values from either implementation.
+contract: kids.reduction/1
+profile: acquisition-index/1
+spec_revision: 2026-10-05
+columns:
+  blocks: [block, data_kind, sample_start, sample_end, probe_start, probe_end]
+  probes: [block, step, sample_start, sample_end, f_lo, f_sweep, n_samples]
+  coverage: [block, expected_samples, expected_probes, observed_probes, short_probes, absent_probes, received_fraction, likely_complete, expected_samples_present]
+  packet_gaps: [sample, probe, previous, current, missing_packet_ids, kind]
+
+# Inputs: missing origin=0, center=100 Hz, split_resets=true, explicit_blocks=[].
+# data_kind supplies canonical block kinds after LO-only indexing; it is not a
+# raw SampleType array. Core channel tables are empty. Expectations are triples
+# [block, probes, samples_per_probe]. Packet counters are unsigned 32-bit values.
+# Policy objects contain CompletionEvidence field names. Missing fields use the
+# documented defaults. Each policy starts from the same immutable input index.
+cases:
+  - id: empty_nonzero_origin
+    lo_hz: []
+    sample_origin: 40
+    packet_counts: []
+    expected:
+      samples: [40, 40]
+      blocks: []
+      probes: []
+      coverage: []
+      packet_check: {missing_packet_ids: 0, duplicates: 0, backwards: 0, gaps: []}
+    policies:
+      - input: {}
+        expected: {sources: [], last_complete_block: null, ongoing_block: null, last_complete_probe: null, ongoing_probe: null, completed_sample_end: 40}
+
+  - id: lo_reset_absolute_bounds_and_partial_tail
+    lo_hz: [100, 100, 102, 102, 100, 101]
+    sample_origin: 40
+    data_kind: [4, 4]
+    expectations: [[0, 2, 2], [1, 2, 2]]
+    expected:
+      samples: [40, 46]
+      blocks: [[0, 4, 40, 44, 0, 2], [1, 4, 44, 46, 2, 4]]
+      probes: [[0, 0, 40, 42, 100, 0, 2], [0, 1, 42, 44, 102, 2, 2], [1, 0, 44, 45, 100, 0, 1], [1, 1, 45, 46, 101, 1, 1]]
+      coverage: [[0, 4, 2, 2, 0, 0, 1.0, true, true], [1, 4, 2, 2, 2, 0, 0.5, false, false]]
+    policies:
+      - input: {}
+        expected: {sources: [next_block, unconfirmed], last_complete_block: 0, ongoing_block: 1, last_complete_probe: 2, ongoing_probe: 3, completed_sample_end: 44}
+      - input: {last_block_complete: true}
+        expected: {sources: [caller, caller], last_complete_block: 1, ongoing_block: null, last_complete_probe: 3, ongoing_probe: null, completed_sample_end: 46}
+      - input: {completed_through: 44}
+        expected: {sources: [caller, unconfirmed], last_complete_block: 0, ongoing_block: 1, last_complete_probe: 2, ongoing_probe: 3, completed_sample_end: 44}
+      - input: {completed_through: 40}
+        expected: {sources: [next_block, unconfirmed], last_complete_block: 0, ongoing_block: 1, last_complete_probe: 2, ongoing_probe: 3, completed_sample_end: 44}
+      - input: {accept_sweep_heuristic: true, sweep_completion_fraction: 0.5}
+        expected: {sources: [next_block, sample_coverage_heuristic], last_complete_block: 1, ongoing_block: null, last_complete_probe: 3, ongoing_probe: null, completed_sample_end: 46}
+      - input: {completed_through: 45}
+        error: selection
+      - input: {completed_through: 47}
+        error: selection
+
+  - id: ninety_percent_distributed_loss
+    lo_hz: [100, 100, 100, 100, 100, 100, 100, 100, 100,
+            102, 102, 102, 102, 102, 102, 102, 102, 102,
+            104, 104, 104, 104, 104, 104, 104, 104, 104,
+            106, 106, 106, 106, 106, 106, 106, 106, 106,
+            108, 108, 108, 108, 108, 108, 108, 108, 108,
+            110, 110, 110, 110, 110, 110, 110, 110, 110,
+            112, 112, 112, 112, 112, 112, 112, 112, 112,
+            114, 114, 114, 114, 114, 114, 114, 114, 114,
+            116, 116, 116, 116, 116, 116, 116, 116, 116,
+            118, 118, 118, 118, 118, 118, 118, 118, 118]
+    data_kind: [4]
+    expectations: [[0, 10, 10]]
+    expected:
+      samples: [0, 90]
+      blocks: [[0, 4, 0, 90, 0, 10]]
+      probes: [[0, 0, 0, 9, 100, 0, 9], [0, 1, 9, 18, 102, 2, 9], [0, 2, 18, 27, 104, 4, 9], [0, 3, 27, 36, 106, 6, 9], [0, 4, 36, 45, 108, 8, 9], [0, 5, 45, 54, 110, 10, 9], [0, 6, 54, 63, 112, 12, 9], [0, 7, 63, 72, 114, 14, 9], [0, 8, 72, 81, 116, 16, 9], [0, 9, 81, 90, 118, 18, 9]]
+      coverage: [[0, 100, 10, 10, 10, 0, 0.9, true, false]]
+    policies:
+      - input: {}
+        expected: {sources: [unconfirmed], last_complete_block: null, ongoing_block: 0, last_complete_probe: 8, ongoing_probe: 9, completed_sample_end: 0}
+      - input: {accept_sweep_heuristic: true}
+        expected: {sources: [sample_coverage_heuristic], last_complete_block: 0, ongoing_block: null, last_complete_probe: 9, ongoing_probe: null, completed_sample_end: 90}
+      - input: {accept_sweep_heuristic: true, sweep_completion_fraction: 0.91}
+        expected: {sources: [unconfirmed], last_complete_block: null, ongoing_block: 0, last_complete_probe: 8, ongoing_probe: 9, completed_sample_end: 0}
+      - input: {last_block_complete: true, accept_sweep_heuristic: true}
+        expected: {sources: [caller], last_complete_block: 0, ongoing_block: null, last_complete_probe: 9, ongoing_probe: null, completed_sample_end: 90}
+      - input: {sweep_completion_fraction: 0}
+        error: input
+      - input: {sweep_completion_fraction: .nan}
+        error: input
+
+  - id: mixed_canonical_blocks_with_explicit_boundaries
+    lo_hz: [100, 102, 100, 100, 100, 102, 100, 100, 100, 102]
+    sample_origin: 40
+    explicit_blocks: [[40, 42], [42, 44], [44, 46], [46, 48], [48, 50]]
+    data_kind: [1, 8, 2, 8, 4]
+    expectations: [[0, 2, 2], [2, 2, 1], [4, 2, 1]]
+    expected:
+      samples: [40, 50]
+      blocks: [[0, 1, 40, 42, 0, 2], [1, 8, 42, 44, 2, 3], [2, 2, 44, 46, 3, 5], [3, 8, 46, 48, 5, 6], [4, 4, 48, 50, 6, 8]]
+      probes: [[0, 0, 40, 41, 100, 0, 1], [0, 1, 41, 42, 102, 2, 1], [1, 0, 42, 44, 100, 0, 2], [2, 0, 44, 45, 100, 0, 1], [2, 1, 45, 46, 102, 2, 1], [3, 0, 46, 48, 100, 0, 2], [4, 0, 48, 49, 100, 0, 1], [4, 1, 49, 50, 102, 2, 1]]
+      coverage: [[0, 4, 2, 2, 2, 0, 0.5, false, false], [2, 2, 2, 2, 0, 0, 1.0, true, true], [4, 2, 2, 2, 0, 0, 1.0, true, true]]
+    policies:
+      - input: {}
+        expected: {sources: [next_block, next_block, next_block, next_block, unconfirmed], last_complete_block: 3, ongoing_block: 4, last_complete_probe: 6, ongoing_probe: 7, completed_sample_end: 48}
+      - input: {completed_through: 50}
+        expected: {sources: [caller, caller, caller, caller, caller], last_complete_block: 4, ongoing_block: null, last_complete_probe: 7, ongoing_probe: null, completed_sample_end: 50}
+
+  - id: counter_wrap_gaps_duplicates_and_backward
+    lo_hz: [100, 100, 100, 100, 100, 100, 102, 102, 102, 102]
+    sample_origin: 40
+    packet_counts: [4294967293, 4294967294, 4294967295, 0, 2, 3, 1000, 1000, 999, 1001]
+    expected:
+      samples: [40, 50]
+      blocks: [[0, 0, 40, 50, 0, 2]]
+      probes: [[0, 0, 40, 46, 100, 0, 6], [0, 1, 46, 50, 102, 2, 4]]
+      coverage: []
+      packet_check:
+        missing_packet_ids: 2
+        duplicates: 1
+        backwards: 1
+        gaps: [[44, 0, 0, 2, 1, missing], [47, 1, 1000, 1000, 0, duplicate], [48, 1, 1000, 999, 0, backward], [49, 1, 999, 1001, 1, missing]]
+    policies:
+      - input: {}
+        expected: {sources: [unconfirmed], last_complete_block: null, ongoing_block: 0, last_complete_probe: 0, ongoing_probe: 1, completed_sample_end: 40}
+
+  - id: missing_whole_dwell_preserves_frequency_iq_pairing
+    lo_hz: [100, 100, 102, 104, 104, 108, 108]
+    data_kind: [4]
+    expectations: [[0, 5, 2]]
+    expected:
+      samples: [0, 7]
+      blocks: [[0, 4, 0, 7, 0, 4]]
+      probes: [[0, 0, 0, 2, 100, 0, 2], [0, 1, 2, 3, 102, 2, 1], [0, 2, 3, 5, 104, 4, 2], [0, 3, 5, 7, 108, 8, 2]]
+      coverage: [[0, 10, 5, 4, 1, 1, 0.7, false, false]]
+    policies:
+      - input: {last_block_complete: true}
+        expected: {sources: [caller], last_complete_block: 0, ongoing_block: null, last_complete_probe: 3, ongoing_probe: null, completed_sample_end: 7}
+    reduction:
+      channels: [9, 3]
+      selected_channels: [3, 9]
+      tone_hz: [[7, 11]]
+      i: [[10, 100], [12, 120], [20, 200], [30, 300], [34, 340], [50, 500], [54, 540]]
+      q: [[-10, -100], [-12, -120], [-20, -200], [-30, -300], [-34, -340], [-50, -500], [-54, -540]]
+      expected:
+        bin_probes: [[0], [1], [2], [3]]
+        i: [[110, 11], [200, 20], [320, 32], [520, 52]]
+        q: [[-110, -11], [-200, -20], [-320, -32], [-520, -52]]
+        variance_i: [[100, 1], [0, 0], [400, 4], [400, 4]]
+        frequency_hz: [[111, 107], [113, 109], [115, 111], [119, 115]]
+        acquired: [2, 1, 2, 2]
+
+  - id: equal_lo_explicit_boundary_splits_probes
+    lo_hz: [100, 100, 100, 100]
+    explicit_blocks: [[0, 2], [2, 4]]
+    expected:
+      samples: [0, 4]
+      blocks: [[0, 0, 0, 2, 0, 1], [1, 0, 2, 4, 1, 2]]
+      probes: [[0, 0, 0, 2, 100, 0, 2], [1, 0, 2, 4, 100, 0, 2]]
+      coverage: []
+    policies:
+      - input: {}
+        expected: {sources: [next_block, unconfirmed], last_complete_block: 0, ongoing_block: 1, last_complete_probe: 0, ongoing_probe: 1, completed_sample_end: 2}
+
+errors:
+  - {id: nonfinite_lo, stage: index, lo_hz: [100, .nan], error: frequency}
+  - {id: nonpositive_lo, stage: index, lo_hz: [0], error: frequency}
+  - {id: negative_origin, stage: index, lo_hz: [100], sample_origin: -1, error: selection}
+  - {id: nonpartition_ranges, stage: index, lo_hz: [100, 100, 102], explicit_blocks: [[0, 1], [2, 3]], error: selection}
+  - {id: short_counter_array, stage: packets, lo_hz: [100, 100], packet_counts: [10], error: shape}
+  - {id: invalid_expectation, stage: status, lo_hz: [100], expectations: [[0, 1, 0]], error: input}
+  - {id: duplicate_expectation, stage: status, lo_hz: [100], expectations: [[0, 1, 1], [0, 1, 1]], error: input}

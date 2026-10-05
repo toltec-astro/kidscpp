@@ -1,0 +1,875 @@
+#include <complex>
+#include <cstdlib>
+#include <csv_parser/parser.hpp>
+#include <fstream>
+#include <gtest/gtest.h>
+#include <kids/reduction/workflow.h>
+#include <netcdf.h>
+#include <random>
+#include <tula/ecsv/table.h>
+
+namespace kr = kids::reduction;
+namespace ki = kids::io;
+namespace kw = kids::workflow;
+namespace {
+template <typename F> void expect_error(kr::ErrorCode code, F action) {
+    try {
+        action();
+        FAIL() << "expected a reduction error";
+    } catch (const kr::Error &error) {
+        EXPECT_EQ(error.code(), code) << error.what();
+    }
+}
+void nc(int status) {
+    if (status != NC_NOERR) {
+        throw std::runtime_error(nc_strerror(status));
+    }
+}
+struct File {
+    int id{-1};
+    ~File() {
+        if (id >= 0) {
+            nc_close(id);
+        }
+    }
+    int var(const char *name) const {
+        int v;
+        nc(nc_inq_varid(id, name, &v));
+        return v;
+    }
+    std::vector<double> values(const char *name, std::size_t count) const {
+        std::vector<double> out(count);
+        nc(nc_get_var_double(id, var(name), out.data()));
+        return out;
+    }
+    std::vector<double> axis(const char *group, const char *name, std::size_t count) const {
+        int g, v;
+        nc(nc_inq_grp_full_ncid(id, group, &g));
+        nc(nc_inq_varid(g, name, &v));
+        std::vector<double> out(count);
+        nc(nc_get_var_double(g, v, out.data()));
+        return out;
+    }
+};
+struct ReductionIO : testing::Test {
+    std::filesystem::path dir = std::filesystem::temp_directory_path() /
+                                ("kidscpp-test-" + std::to_string(std::random_device{}()));
+    void SetUp() override { ASSERT_TRUE(std::filesystem::create_directory(dir)); }
+    void TearDown() override { std::filesystem::remove_all(dir); }
+    std::filesystem::path raw(int kind = 1, bool packed = false, bool optional_tones = true,
+                              int nsamples = 7, bool packet_time = false) {
+        auto path = dir / "input.nc";
+        File f;
+        nc(nc_create(path.c_str(), NC_NETCDF4 | NC_NOCLOBBER, &f.id));
+        auto dim = [&](const char *name, std::size_t n) {
+            int d;
+            nc(nc_def_dim(f.id, name, n, &d));
+            return d;
+        };
+        int sample = dim("sample", nsamples), channel = dim("channel", 2), block = dim("block", 2);
+        int param = dim("param", 14), name = dim("name", 16), time = dim("time_field", packet_time ? 6 : 2);
+        auto var = [&](const char *name, nc_type type, std::initializer_list<int> dims) {
+            int v;
+            nc(nc_def_var(f.id, name, type, dims.size(), dims.begin(), &v));
+            return v;
+        };
+        auto scalar = [&](const char *name, double value) {
+            int v = var(name, NC_DOUBLE, {});
+            nc(nc_put_var_double(f.id, v, &value));
+        };
+        scalar("Header.Toltec.ObsType", kind);
+        scalar("Header.Toltec.RoachIndex", 8);
+        scalar("Header.Toltec.ObsNum", 42);
+        scalar("Header.Toltec.LoCenterFreq", 100);
+        scalar("Header.Toltec.AccumLen", 12);
+        scalar("Header.Toltec.SampleFreq", 488);
+        scalar("Header.Toltec.ModelParamsAccumLen", 8);
+        scalar("Header.Toltec.NumSweepSteps", 2);
+        scalar("Header.Toltec.NumSamplesPerSweepStep", 2);
+        int iv = var("Data.Toltec.Is", NC_DOUBLE, {sample, channel});
+        int qv = var("Data.Toltec.Qs", NC_DOUBLE, {sample, channel});
+        std::vector<double> i(2 * nsamples), q(2 * nsamples), ts((packet_time ? 6 : 2) * nsamples);
+        for (int k = 0; k < 2 * nsamples; ++k) {
+            i[k] = k + 1;
+            q[k] = 3;
+        }
+        for (std::size_t k = 0; k < ts.size(); ++k) ts[k] = 1000 + k;
+        if (packed) {
+            double scale = 2, fill = -999;
+            nc(nc_put_att_double(f.id, iv, "scale_factor", NC_DOUBLE, 1, &scale));
+            nc(nc_put_att_double(f.id, iv, "_FillValue", NC_DOUBLE, 1, &fill));
+            i[0] = fill;
+        }
+        nc(nc_put_var_double(f.id, iv, i.data()));
+        nc(nc_put_var_double(f.id, qv, q.data()));
+        nc(nc_put_var_double(f.id, var("Data.Toltec.Ts", packet_time ? NC_INT : NC_DOUBLE, {sample, time}), ts.data()));
+        const double tones[]{7, 11, 8, 12};
+        std::vector<double> lo(nsamples);
+        for (int s = 0; s < nsamples; ++s) lo[s] = 100 + (s % 4 >= 2 ? 2 : 0);
+        if (nsamples == 7) lo = {100, 100, 102, 102, 100, 101, 101};
+        nc(nc_put_var_double(f.id, var("Data.Toltec.LoFreq", NC_DOUBLE, {sample}), lo.data()));
+        nc(nc_put_var_double(f.id,
+                             var("Header.Toltec.ToneFreq", NC_DOUBLE,
+                                 {kind < 2 ? dim("tone_block", 1) : block, channel}),
+                             tones));
+        int tone_dim;
+        nc(nc_inq_dimid(f.id, kind < 2 ? "tone_block" : "block", &tone_dim));
+        const double amp[]{0.1, 0.2, 0.3, 0.4}, mask[]{1, 0, 0, 1}, phase[]{0, 1, 2, 3};
+        if (optional_tones) {
+            nc(nc_put_var_double(f.id, var("Header.Toltec.ToneAmp", NC_DOUBLE, {tone_dim, channel}),
+                                 amp));
+            nc(nc_put_var_double(
+                f.id, var("Header.Toltec.ToneMask", NC_DOUBLE, {tone_dim, channel}), mask));
+        }
+        nc(nc_put_var_double(f.id, var("Header.Toltec.TonePhase", NC_DOUBLE, {tone_dim, channel}),
+                             phase));
+        std::vector<std::string> fields{"f_in"};
+        for (auto name : kr::S21WithGainLinTrend::parameter_names) {
+            fields.emplace_back(name);
+        }
+        fields.emplace_back("f_out");
+        fields.emplace_back("flag");
+        std::vector<char> names(14 * 16, 0);
+        for (int p = 0; p < 14; ++p) {
+            std::copy(fields[p].begin(), fields[p].end(), names.begin() + 16 * p);
+        }
+        nc(nc_put_var_text(f.id, var("Header.Toltec.ModelParamsHeader", NC_CHAR, {param, name}),
+                           names.data()));
+        const double params[]{101, 100, 2, 4, 100, 2, 1, 0, 0, 0, 0, 0, 0, 0};
+        std::vector<double> values(2 * 14 * 2);
+        for (int b = 0; b < 2; ++b) {
+            for (int p = 0; p < 14; ++p) {
+                for (int c = 0; c < 2; ++c) {
+                    values[(b * 14 + p) * 2 + c] = p == 12 ? 100 + tones[b * 2 + c]
+                                                                  : p == 13 ? b * 256 : params[p];
+                }
+            }
+        }
+        nc(nc_put_var_double(f.id,
+                             var("Header.Toltec.ModelParams", NC_DOUBLE, {block, param, channel}),
+                             values.data()));
+        return path;
+    }
+    std::filesystem::path ecsv(bool ids = true, bool bad_fits = false) {
+        auto path = dir / "cal.ecsv";
+        std::ofstream out(path);
+        out << "# %ECSV 1.0\n# ---\n# datatype:\n";
+        if (ids) {
+            out << "# - {name: channel_id, datatype: int64}\n";
+        }
+        out << "# - {name: f_in, datatype: float64, unit: Hz}\n";
+        for (auto name : kr::S21WithGainLinTrend::parameter_names) {
+            out << "# - {name: " << name << ", datatype: float64}\n";
+        }
+        if (bad_fits)
+            out << "# - {name: flag, datatype: float64}\n# - {name: f_out, datatype: float64, unit: Hz}\n";
+        out << "# meta: !!omap\n# - {Header.Toltec.AccumLen: 8}\n";
+        if (ids) {
+            out << "channel_id ";
+        }
+        out << "f_in fp Qr Qc fr A normI normQ slopeI slopeQ interceptI interceptQ";
+        if (bad_fits) out << " flag f_out";
+        out << '\n';
+        for (int c : {1, 0}) {
+            if (ids) {
+                out << c << ' ';
+            }
+            if (bad_fits)
+                out << (c == 1 ? "101 100 -2 4 100 2 1 0 0 0 0 0 256 111\n"
+                               : "101 100 2 4 100 2 nan 0 0 0 0 0 512 107\n");
+            else out << "101 100 2 4 100 2 1 0 0 0 0 0\n";
+        }
+        return path;
+    }
+};
+} // namespace
+
+TEST_F(ReductionIO, ReaderSelectionPackingAndCalibrationAmbiguity) {
+    ki::ToltecReader input(raw(1, true));
+    EXPECT_THROW((void)input.header_calibration(), kr::Error);
+    auto cal = input.header_calibration(1);
+    EXPECT_EQ(cal.accumlen, 8);
+    EXPECT_DOUBLE_EQ(cal.f_in_hz(0), 101);
+    auto samples = input.read({0, 3}, std::vector<kr::Index>{1, 0});
+    EXPECT_DOUBLE_EQ(samples.i(0, 0), 4);
+    EXPECT_TRUE(std::isnan(samples.i(0, 1)));
+    EXPECT_DOUBLE_EQ(samples.time(0, 0), 1000);
+    EXPECT_THROW((void)input.read({0, 8}), kr::Error);
+    EXPECT_THROW((void)input.header_calibration(2), kr::Error);
+    auto c = ki::read_calibration_ecsv(ecsv());
+    EXPECT_EQ(c.channels, (std::vector<kr::Index>{1, 0}));
+    EXPECT_EQ(c.accumlen, 8);
+    EXPECT_THROW((void)ki::read_calibration_ecsv(ecsv(false)), kr::Error);
+    EXPECT_NO_THROW(
+        (void)ki::read_calibration_ecsv(dir / "cal.ecsv", std::vector<kr::Index>{0, 1}));
+}
+
+TEST_F(ReductionIO, CoordinatesMustShareTheAcquisitionDimension) {
+    // Equal lengths do not establish coordinate identity. This also catches
+    // Ts accidentally interpreted as packet counters from an unrelated axis.
+    for (const auto *name : {"Data.Toltec.LoFreq", "Data.Toltec.SampleType", "Data.Toltec.Ts"}) {
+        SCOPED_TRACE(name);
+        const auto path = raw(4, false, true, 7, true);
+        {
+            File file;
+            nc(nc_open(path.c_str(), NC_WRITE, &file.id));
+            const bool type = std::string_view(name) == "Data.Toltec.SampleType";
+            const bool time = std::string_view(name) == "Data.Toltec.Ts";
+            if (!type) nc(nc_rename_var(file.id, file.var(name), "unrelated_original"));
+            int dims[2], v;
+            nc(nc_def_dim(file.id, "unrelated_sample", 7, &dims[0]));
+            nc(nc_inq_dimid(file.id, "time_field", &dims[1]));
+            nc(nc_def_var(file.id, name, NC_INT, time ? 2 : 1, dims, &v));
+            std::vector<int> values(time ? 42 : 7, type ? 1 : 100);
+            nc(nc_put_var_int(file.id, v, values.data()));
+        }
+        expect_error(kr::ErrorCode::shape, [&] {
+            ki::ToltecReader reader(path);
+            (void)reader.status(reader.sample_index());
+        });
+        std::filesystem::remove(path);
+    }
+}
+
+TEST_F(ReductionIO, MissingLoFallbackIsOnlyForObservedTimestreams) {
+    const auto path = raw(1);
+    {
+        File file;
+        nc(nc_open(path.c_str(), NC_WRITE, &file.id));
+        nc(nc_rename_var(file.id, file.var("Data.Toltec.LoFreq"), "unused_lo"));
+    }
+    {
+        ki::ToltecReader reader(path);
+        const auto index = reader.sample_index();
+        ASSERT_EQ(index.probe_axis.size(), 1);
+        EXPECT_EQ(index.probe_axis.f_lo(0), 100);
+        EXPECT_EQ(index.block_table.data_kind(0), 8);
+    }
+    {
+        File file;
+        nc(nc_open(path.c_str(), NC_WRITE, &file.id));
+        int sample, type;
+        nc(nc_inq_dimid(file.id, "sample", &sample));
+        nc(nc_def_var(file.id, "Data.Toltec.SampleType", NC_INT, 1, &sample, &type));
+        const int types[]{0, 0, 1, 1, 1, 1, 1};
+        nc(nc_put_var_int(file.id, type, types));
+    }
+    expect_error(kr::ErrorCode::frequency, [&] {
+        ki::ToltecReader reader(path);
+        (void)reader.sample_index();
+    });
+}
+
+TEST_F(ReductionIO, InspectionKeepsTypeBoundariesAxesAndPacketChecksTogether) {
+    const auto path = raw(4, false, true, 8, true);
+    {
+        File file;
+        nc(nc_open(path.c_str(), NC_WRITE, &file.id));
+        const double lo[]{100, 100, 102, 102, 102, 102, 104, 104};
+        nc(nc_put_var_double(file.id, file.var("Data.Toltec.LoFreq"), lo));
+        int sample, type;
+        nc(nc_inq_dimid(file.id, "sample", &sample));
+        nc(nc_def_var(file.id, "Data.Toltec.SampleType", NC_INT, 1, &sample, &type));
+        const int types[]{1, 1, 1, 1, 2, 2, 2, 2};
+        nc(nc_put_var_int(file.id, type, types));
+        const std::size_t start[]{0, 3}, count[]{8, 1};
+        const int counters[]{10, 11, 20, 21, 200, 201, 300, 301};
+        nc(nc_put_vara_int(file.id, file.var("Data.Toltec.Ts"), start, count, counters));
+    }
+    ki::ToltecReader reader(path);
+    const auto acquisition = reader.inspect({.indexing = {.split_resets = false}});
+    const auto &index = acquisition.index;
+    const auto &status = acquisition.status;
+    ASSERT_EQ(index.block_table.size(), 2);
+    ASSERT_EQ(index.probe_axis.size(), 4);
+    EXPECT_TRUE((index.block_table.data_kind == 4).all());
+    EXPECT_EQ(index.block_table[0].samples, (kr::SampleRange{0, 4}));
+    EXPECT_EQ(index.block_table[1].samples, (kr::SampleRange{4, 8}));
+    EXPECT_EQ(index.probe_axis.step(2), 0);
+    EXPECT_EQ(index.probe_axis.f_lo(1), index.probe_axis.f_lo(2));
+    ASSERT_EQ(index.chan_axis.size(), 4);
+    EXPECT_EQ(index.chan_axis.f_tone(0), 7);
+    EXPECT_EQ(index.chan_axis.f_tone(2), 8);
+    EXPECT_EQ(status.last_complete_block, 0);
+    EXPECT_EQ(status.ongoing_block, 1);
+    ASSERT_TRUE(status.packet_check);
+    EXPECT_TRUE(status.packet_check->gaps.empty()); // pause at a same-LO block boundary
+    EXPECT_EQ(status.blocks[1].expected_samples_present, true);
+    const auto confirmed = reader.inspect({.completion = {.last_block_complete = true}});
+    EXPECT_EQ(confirmed.status.last_complete_block, 1);
+    EXPECT_FALSE(confirmed.status.ongoing_block);
+    // Explicit boundaries intentionally override raw-type boundaries when the
+    // canonical kinds match. Diagnostics use that same overridden partition.
+    const auto merged = reader.inspect({.explicit_blocks = {{0, 8}}, .include_channel_axis = false});
+    ASSERT_EQ(merged.index.block_table.size(), 1);
+    EXPECT_EQ(merged.index.probe_axis.size(), 3);
+    EXPECT_EQ(merged.status.packet_check->missing_packet_ids, 178);
+    EXPECT_EQ(merged.status.blocks[0].sweep_coverage->received_fraction, 2);
+    expect_error(kr::ErrorCode::selection, [&] {
+        (void)reader.inspect({.tone_block = 0, .include_channel_axis = false});
+    });
+}
+
+TEST_F(ReductionIO, RawSampleKindsAndUnknownValuesAreCheckedAcrossObsTypes) {
+    for (int obs = 0; obs <= 4; ++obs) {
+        SCOPED_TRACE(obs);
+        const auto path = raw(obs, false, true, 4);
+        {
+            File file;
+            nc(nc_open(path.c_str(), NC_WRITE, &file.id));
+            int sample, type;
+            nc(nc_inq_dimid(file.id, "sample", &sample));
+            nc(nc_def_var(file.id, "Data.Toltec.SampleType", NC_DOUBLE, 1, &sample, &type));
+            const double types[]{0, 1, 2, 2};
+            nc(nc_put_var_double(file.id, type, types));
+        }
+        {
+            ki::ToltecReader reader(path);
+            const auto acquisition = reader.inspect({.include_channel_axis = false});
+            const auto &index = acquisition.index;
+            ASSERT_EQ(index.block_table.size(), 3);
+            EXPECT_EQ(index.block_table.data_kind(0), 8);
+            EXPECT_EQ(index.block_table.data_kind(1), obs < 2 ? 7 : 1 << (obs - 2));
+            EXPECT_EQ(index.block_table.data_kind(2), 4);
+            EXPECT_EQ(index.chan_axis.size(), 0);
+            EXPECT_FALSE(acquisition.status.blocks[0].sweep_coverage);
+            ASSERT_TRUE(acquisition.status.blocks[1].sweep_coverage);
+            EXPECT_EQ(acquisition.status.blocks[1].sweep_coverage->expected_samples, 4);
+            expect_error(kr::ErrorCode::selection, [&] {
+                (void)reader.inspect({.explicit_blocks = {{0, 4}}, .include_channel_axis = false});
+            });
+        }
+        for (double invalid : {3.0, NC_FILL_DOUBLE, std::numeric_limits<double>::quiet_NaN()}) {
+            {
+                File file;
+                nc(nc_open(path.c_str(), NC_WRITE, &file.id));
+                const std::size_t start = 1;
+                nc(nc_put_var1_double(file.id, file.var("Data.Toltec.SampleType"), &start, &invalid));
+            }
+            expect_error(kr::ErrorCode::input, [&] {
+                ki::ToltecReader reader(path);
+                (void)reader.inspect({.include_channel_axis = false});
+            });
+        }
+        std::filesystem::remove(path);
+    }
+}
+
+TEST_F(ReductionIO, LatestSweepSelectionCanPrecedeACompletedTimestream) {
+    const auto path = raw(4, false, true, 8);
+    {
+        File file;
+        nc(nc_open(path.c_str(), NC_WRITE, &file.id));
+        int sample, type;
+        nc(nc_inq_dimid(file.id, "sample", &sample));
+        nc(nc_def_var(file.id, "Data.Toltec.SampleType", NC_INT, 1, &sample, &type));
+        const int types[]{1, 1, 1, 1, 0, 0, 0, 0};
+        nc(nc_put_var_int(file.id, type, types));
+    }
+    for (bool all : {false, true}) {
+        kw::SweepJob job;
+        job.input = path;
+        job.output = dir / (all ? "all-sweeps.nc" : "latest-sweep.nc");
+        job.all_blocks = all;
+        EXPECT_EQ(kw::run(job).samples, 4);
+        File out;
+        nc(nc_open(job.output.c_str(), NC_NOWRITE, &out.id));
+        EXPECT_EQ(out.values("bin_block", 2), (std::vector<double>{0, 0}));
+        EXPECT_EQ(out.axis("/blocks/index", "data_kind", 2), (std::vector<double>{4, 8}));
+        EXPECT_EQ(out.values("chan", 2), (std::vector<double>{0, 1}));
+        job.output = dir / "non-sweep.nc";
+        job.all_blocks = false;
+        job.blocks = {1};
+        expect_error(kr::ErrorCode::selection, [&] { (void)kw::run(job); });
+        EXPECT_FALSE(std::filesystem::exists(job.output));
+    }
+}
+
+TEST_F(ReductionIO, StreamingProductMatchesComplexOracleAndGrppiBackends) {
+    kw::SolveJob job;
+    job.input = raw();
+    job.calibration_block = 0;
+    job.samples = kr::SampleRange{1, 7};
+    job.channels = {1, 0};
+    job.execution.chunk_samples = 2;
+    job.output = dir / "seq.nc";
+    auto report = kw::run(job);
+    EXPECT_EQ(report.samples, 6);
+    EXPECT_EQ(report.channels, 2);
+    File output;
+    nc(nc_open(job.output.c_str(), NC_NOWRITE, &output.id));
+    auto x = output.values("x", 12), r = output.values("r", 12), flags = output.values("flags", 12);
+    EXPECT_EQ(output.values("sample_index", 6), (std::vector<double>{1, 2, 3, 4, 5, 6}));
+    EXPECT_EQ(output.values("chan", 2), (std::vector<double>{1, 0}));
+    EXPECT_EQ(output.values("time_values", 12).front(), 1002);
+    for (int row = 0; row < 6; ++row) {
+        for (int col = 0; col < 2; ++col) {
+            double i = 2 * (row + 1) + (col == 0 ? 2 : 1);
+            auto inv = std::complex<double>{1, 2} / (std::complex<double>{i, 3} / 1.5) / 8.0;
+            EXPECT_NEAR(x[row * 2 + col], inv.imag(), 1e-14);
+            EXPECT_NEAR(r[row * 2 + col], inv.real(), 1e-14);
+            EXPECT_EQ(flags[row * 2 + col], 0);
+        }
+    }
+    EXPECT_THROW((void)kw::run(job), kr::Error);
+    for (auto mode : {"thr", "omp"}) {
+        job.output = dir / (std::string(mode) + ".nc");
+        job.execution = {mode, 2, 2};
+        // An unavailable optional backend must report an explicit error.
+        try {
+            (void)kw::run(job);
+        } catch (const kr::Error &e) {
+            if (std::string(e.what()).find("not compiled in") != std::string::npos) {
+                continue;
+            }
+            throw;
+        }
+        File other;
+        nc(nc_open(job.output.c_str(), NC_NOWRITE, &other.id));
+        EXPECT_EQ(other.values("x", 12), x);
+        EXPECT_EQ(other.values("r", 12), r);
+    }
+    job.output = dir / "ecsv.nc";
+    job.calibration_block.reset();
+    job.calibration_file = ecsv();
+    job.execution = {};
+    (void)kw::run(job);
+    File other;
+    nc(nc_open(job.output.c_str(), NC_NOWRITE, &other.id));
+    EXPECT_EQ(other.values("x", 12), x);
+    job.output = dir / "failed.nc";
+    job.calibration_file = dir / "missing.ecsv";
+    EXPECT_THROW((void)kw::run(job), kr::Error);
+    EXPECT_FALSE(std::filesystem::exists(job.output));
+}
+
+TEST_F(ReductionIO, SweepProductPreservesProbeMembershipAndPerBlockTones) {
+    kw::SweepJob job;
+    job.input = raw(3);
+    job.output = dir / "sweep.nc";
+    job.probe_output = dir / "probes.ecsv";
+    job.block_output = dir / "blocks.ecsv";
+    job.chan_output = dir / "chans.ecsv";
+    job.channels = {1, 0};
+    job.all_blocks = true;
+    auto report = kw::run(job);
+    EXPECT_EQ(report.blocks, 2);
+    EXPECT_EQ(report.probes, 4);
+    File f;
+    nc(nc_open(job.output.c_str(), NC_NOWRITE, &f.id));
+    EXPECT_EQ(f.values("i", 8), (std::vector<double>{3, 2, 7, 6, 10, 9, 13, 12}));
+    EXPECT_EQ(f.values("acquired", 4), (std::vector<double>{2, 2, 1, 2}));
+    EXPECT_EQ(f.values("frequency_hz", 8),
+              (std::vector<double>{111, 107, 113, 109, 112, 108, 113, 109}));
+    EXPECT_EQ(f.values("membership_probe", 4), (std::vector<double>{0, 1, 2, 3}));
+    EXPECT_EQ(f.axis("/blocks/probe", "sample_start", 4), (std::vector<double>{0, 2, 4, 5}));
+    EXPECT_EQ(f.axis("/blocks/probe", "sample_end", 4), (std::vector<double>{2, 4, 5, 7}));
+    EXPECT_EQ(f.axis("/blocks/probe", "f_sweep", 4), (std::vector<double>{0, 2, 0, 1}));
+    EXPECT_EQ(f.axis("/blocks/index", "chan_start", 2), (std::vector<double>{0, 2}));
+    EXPECT_EQ(f.axis("/blocks/index", "chan_end", 2), (std::vector<double>{2, 4}));
+    EXPECT_EQ(f.axis("/blocks/index", "probe_start", 2), (std::vector<double>{0, 2}));
+    EXPECT_EQ(f.axis("/blocks/index", "probe_end", 2), (std::vector<double>{2, 4}));
+    EXPECT_EQ(f.axis("/blocks/index", "data_kind", 2), (std::vector<double>{2, 2}));
+    EXPECT_EQ(f.axis("/blocks/chan", "chan", 4), (std::vector<double>{0, 1, 0, 1}));
+    EXPECT_EQ(f.axis("/blocks/chan", "f_chan", 4), (std::vector<double>{107, 111, 108, 112}));
+    EXPECT_EQ(f.axis("/blocks/chan", "tone_mask", 4), (std::vector<double>{1, 0, 0, 1}));
+    EXPECT_TRUE(std::filesystem::exists(*job.probe_output));
+    // Exercise Tula's actual typed column store, including int64 and bool.
+    auto load = [](const std::filesystem::path &path) {
+        std::ifstream stream(path);
+        auto header = tula::ecsv::ECSVHeader::read(stream);
+        auto table = std::make_unique<tula::ecsv::ECSVTable>(std::move(header));
+        auto parser = aria::csv::CsvParser(stream).delimiter(' ');
+        table->load_rows(parser);
+        return table; // Keep Tula's internal header views at a stable address.
+    };
+    auto blocks = load(*job.block_output), probes = load(*job.probe_output),
+         chans = load(*job.chan_output);
+    EXPECT_EQ(blocks->rows(), 2);
+    EXPECT_EQ(probes->rows(), 4);
+    EXPECT_EQ(chans->rows(), 4);
+    EXPECT_EQ(blocks->col<std::int64_t>("sample_end")(1), 7);
+    EXPECT_DOUBLE_EQ(probes->col<double>("f_sweep")(1), 2);
+    EXPECT_DOUBLE_EQ(chans->col<double>("tone_amp")(2), 0.3);
+    EXPECT_FALSE(chans->col<bool>("tone_mask")(1));
+    EXPECT_TRUE(chans->col<bool>("tone_mask")(3));
+    EXPECT_EQ(chans->header().meta()["array_name"].as<std::string>(), "a1400");
+    EXPECT_EQ(chans->header().meta()["obsnum"].as<int>(), 42);
+    EXPECT_EQ(chans->header().meta()["row_dimension"].as<std::string>(), "chan_entry");
+    EXPECT_EQ(chans->col<double>("f_chan").col.unit, "Hz");
+}
+
+TEST_F(ReductionIO, RollingAndPostBlockInvocationsHaveDistinctCompletionEvidence) {
+    for (int samples : {2, 4, 6, 7, 8}) {
+        const auto path = raw(3, false, true, samples);
+        if (samples == 4) {
+            // At the first reduction the future slot need not be initialized.
+            File file;
+            nc(nc_open(path.c_str(), NC_WRITE, &file.id));
+            const std::size_t start[]{1, 0}, count[]{1, 2};
+            const double unset[]{NAN, NAN};
+            for (const auto *name : {"Header.Toltec.ToneFreq", "Header.Toltec.ToneMask"})
+                nc(nc_put_vara_double(file.id, file.var(name), start, count, unset));
+        }
+        {
+            ki::ToltecReader reader(path);
+            auto index = reader.index();
+            const auto rolling = reader.status(index);
+            const auto completed = reader.status(index, {.last_block_complete = true});
+            const int block = samples <= 4 ? 0 : 1;
+            EXPECT_EQ(rolling.ongoing_block, block);
+            EXPECT_EQ(completed.last_complete_block, block);
+            EXPECT_FALSE(completed.ongoing_block);
+            EXPECT_EQ(completed.blocks[block].expected_samples_present, samples == 4 || samples == 8);
+            const auto recorded = reader.header_calibration(block);
+            EXPECT_EQ(recorded.fit_flags, (std::vector<std::uint32_t>{unsigned(block * 256), unsigned(block * 256)}));
+            EXPECT_EQ(recorded.f_out_hz(0), block == 0 ? 107 : 108);
+            kw::SweepJob job;
+            job.input = path;
+            job.output = dir / ("stage-" + std::to_string(samples) + ".nc");
+            job.rolling = true;
+            if (samples <= 4) {
+                EXPECT_FALSE(rolling.last_complete_block);
+                EXPECT_THROW((void)kw::run(job), kr::Error);
+                EXPECT_FALSE(std::filesystem::exists(job.output));
+            } else {
+                EXPECT_EQ(rolling.last_complete_block, 0);
+                EXPECT_EQ(kw::run(job).samples, 4); // no detector reads from the ongoing block
+                File out;
+                nc(nc_open(job.output.c_str(), NC_NOWRITE, &out.id));
+                EXPECT_EQ(out.values("chan", 2), (std::vector<double>{0, 1}));
+                EXPECT_EQ(out.values("bin_block", 2), (std::vector<double>{0, 0}));
+                EXPECT_EQ(out.values("frequency_hz", 4),
+                          (std::vector<double>{107, 111, 109, 113}));
+            }
+            job.output = dir / ("confirmed-" + std::to_string(samples) + ".nc");
+            job.rolling = false;
+            EXPECT_EQ(kw::run(job).samples, index.block_table[block].samples.size());
+            File out;
+            nc(nc_open(job.output.c_str(), NC_NOWRITE, &out.id));
+            const auto nprobes = index.block_table[block].probe_end - index.block_table[block].probe_start;
+            EXPECT_EQ(out.values("bin_block", nprobes), std::vector<double>(nprobes, block));
+        }
+        std::filesystem::remove(path);
+    }
+}
+
+TEST_F(ReductionIO, BadFitsPreserveInputChannelCountOrderAndFlags) {
+    kw::SolveJob job;
+    job.input = raw();
+    job.output = dir / "bad-fits.nc";
+    job.calibration_file = ecsv(true, true);
+    job.execution = {.mode = "thr", .threads = 2, .chunk_samples = 2};
+    auto report = kw::run(job);
+    EXPECT_EQ(report.channels, 2);
+    File out;
+    nc(nc_open(job.output.c_str(), NC_NOWRITE, &out.id));
+    EXPECT_EQ(out.values("chan", 2), (std::vector<double>{0, 1}));
+    EXPECT_EQ(out.values("fit_flag", 2), (std::vector<double>{512, 256}));
+    EXPECT_EQ(out.values("f_out", 2), (std::vector<double>{107, 111}));
+    EXPECT_EQ(out.values("calibration_flags", 2), (std::vector<double>{3, 1}));
+    const auto x = out.values("x", 14), flags = out.values("flags", 14);
+    for (int s = 0; s < 7; ++s) {
+        EXPECT_TRUE(std::isnan(x[2 * s]));
+        EXPECT_TRUE(std::isfinite(x[2 * s + 1]));
+        EXPECT_EQ(flags[2 * s], kr::invalid_calibration);
+        EXPECT_EQ(flags[2 * s + 1], 0);
+    }
+}
+
+TEST_F(ReductionIO, SweepCheckRetainsDroppedPacketPairsAndPublishesDiagnostics) {
+    const auto path = raw(4, false, true, 18, true);
+    {
+        File file;
+        nc(nc_open(path.c_str(), NC_WRITE, &file.id));
+        const double reps = 10;
+        nc(nc_put_var_double(file.id, file.var("Header.Toltec.NumSamplesPerSweepStep"), &reps));
+        std::vector<double> lo(18, 102);
+        std::fill_n(lo.begin(), 9, 100);
+        nc(nc_put_var_double(file.id, file.var("Data.Toltec.LoFreq"), lo.data()));
+        // Signed NC_INT preserves the uint32 rollover bits; one internal gap
+        // per dwell, plus a deliberate pause between the two frequency steps.
+        const std::vector<int> packets{-7, -6, -5, -4, -3, -1, 0, 1, 2,
+                                      100, 101, 102, 103, 105, 106, 107, 108, 109};
+        const std::size_t start[]{0, 3}, count[]{18, 1};
+        nc(nc_put_vara_int(file.id, file.var("Data.Toltec.Ts"), start, count, packets.data()));
+    }
+    ki::ToltecReader reader(path);
+    const auto status = reader.status(reader.index());
+    ASSERT_TRUE(status.packet_check);
+    EXPECT_EQ(status.packet_check->missing_packet_ids, 2);
+    EXPECT_EQ(status.packet_check->backwards, 0);
+    EXPECT_EQ(status.packet_check->duplicates, 0);
+    ASSERT_EQ(status.packet_check->gaps.size(), 2);
+    EXPECT_EQ(status.packet_check->gaps[0].sample, 5);
+    EXPECT_EQ(status.packet_check->gaps[1].sample, 13);
+    EXPECT_TRUE(status.blocks[0].sweep_coverage->likely_complete);
+    EXPECT_EQ(status.blocks[0].sweep_coverage->short_probes, 2);
+    EXPECT_EQ(status.ongoing_block, 0);
+
+    kw::SweepJob job;
+    job.input = path;
+    job.output = dir / "loss-tolerant.nc";
+    job.rolling = true;
+    EXPECT_THROW((void)kw::run(job), kr::Error);
+    job.accept_sweep_heuristic = true;
+    EXPECT_EQ(kw::run(job).samples, 18);
+    File output;
+    nc(nc_open(job.output.c_str(), NC_NOWRITE, &output.id));
+    EXPECT_EQ(output.values("i", 4), (std::vector<double>{9, 10, 27, 28}));
+    EXPECT_EQ(output.values("q", 4), (std::vector<double>{3, 3, 3, 3}));
+    EXPECT_EQ(output.values("acquired", 2), (std::vector<double>{9, 9}));
+    EXPECT_EQ(output.values("frequency_hz", 4), (std::vector<double>{107, 111, 109, 113}));
+    std::size_t length;
+    nc(nc_inq_attlen(output.id, NC_GLOBAL, "acquisition_status", &length));
+    std::string report(length, '\0');
+    nc(nc_get_att_text(output.id, NC_GLOBAL, "acquisition_status", report.data()));
+    const auto parsed = YAML::Load(report);
+    EXPECT_EQ(parsed["blocks"][0]["completion_source"].as<std::string>(), "sample_coverage_heuristic");
+    EXPECT_EQ(parsed["packet_check"]["missing_packet_ids"].as<int>(), 2);
+    EXPECT_EQ(parsed["packet_check"]["gaps"].size(), 2);
+    EXPECT_EQ(parsed["blocks"][0]["sweep_coverage"]["received_fraction"].as<double>(), 0.9);
+}
+
+TEST_F(ReductionIO, GrowingClassicFileSnapshotsTrackManyMixedBlocksWithoutReadingHeaderSlots) {
+    const auto path = dir / "growing.nc";
+    File writer;
+    nc(nc_create(path.c_str(), NC_CLOBBER, &writer.id));
+    int time, chan, slots;
+    nc(nc_def_dim(writer.id, "time", NC_UNLIMITED, &time));
+    nc(nc_def_dim(writer.id, "chan", 2, &chan));
+    nc(nc_def_dim(writer.id, "numSweeps", 2, &slots));
+    auto var = [&](const char *name, nc_type type, std::initializer_list<int> dims) {
+        int v;
+        nc(nc_def_var(writer.id, name, type, dims.size(), dims.begin(), &v));
+        return v;
+    };
+    const auto iv = var("Data.Toltec.Is", NC_DOUBLE, {time, chan});
+    const auto qv = var("Data.Toltec.Qs", NC_DOUBLE, {time, chan});
+    const auto lv = var("Data.Toltec.LoFreq", NC_DOUBLE, {time});
+    const auto tv = var("Data.Toltec.SampleType", NC_INT, {time});
+    (void)var("Header.Toltec.ToneFreq", NC_DOUBLE, {slots, chan}); // deliberately unpopulated
+    const auto kind = var("Header.Toltec.ObsType", NC_DOUBLE, {});
+    const auto center = var("Header.Toltec.LoCenterFreq", NC_DOUBLE, {});
+    const auto steps = var("Header.Toltec.NumSweepSteps", NC_DOUBLE, {});
+    const auto reps = var("Header.Toltec.NumSamplesPerSweepStep", NC_DOUBLE, {});
+    nc(nc_enddef(writer.id));
+    for (const auto &[v, value] : {std::pair{kind, 4.0}, {center, 100.0}, {steps, 2.0}, {reps, 2.0}})
+        nc(nc_put_var_double(writer.id, v, &value));
+    nc(nc_sync(writer.id));
+    ki::ToltecReader reader(path);
+    EXPECT_TRUE(reader.info().acquisition_unlimited);
+    EXPECT_EQ(reader.info().acquisition_dimension, "time");
+    EXPECT_EQ(reader.info().tone_header_slots, 2);
+    EXPECT_TRUE(reader.status(reader.sample_index()).blocks.empty());
+    std::size_t written = 0;
+    auto append = [&](std::vector<double> lo, std::vector<int> type) {
+        ASSERT_EQ(lo.size(), type.size());
+        const std::size_t start[]{written, 0}, count[]{lo.size(), 2};
+        std::vector<double> iq(2 * lo.size(), 42);
+        nc(nc_put_vara_double(writer.id, iv, start, count, iq.data()));
+        nc(nc_put_vara_double(writer.id, qv, start, count, iq.data()));
+        nc(nc_put_vara_double(writer.id, lv, start, count, lo.data()));
+        nc(nc_put_vara_int(writer.id, tv, start, count, type.data()));
+        written += lo.size();
+        nc(nc_sync(writer.id));
+    };
+    append({100, 100, 102, 102}, {1, 1, 1, 1});
+    EXPECT_EQ(reader.info().samples, 0); // extent stays frozen until explicit refresh
+    reader.refresh();
+    const auto first = reader.sample_index();
+    auto status = reader.status(first);
+    EXPECT_EQ(status.ongoing_block, 0);
+    EXPECT_FALSE(status.last_complete_block);
+    EXPECT_EQ(status.blocks[0].expected_samples_present, true);
+    EXPECT_EQ(reader.status(first, {.completed_through = 4}).last_complete_block, 0);
+    // A decreasing LO inside timestream must not create additional blocks.
+    append({102, 100, 99, 100, 102, 102, 102, 100, 100}, {0, 0, 0, 1, 1, 1, 0, 2, 2});
+    EXPECT_EQ(reader.lo_hz().size(), 4);
+    EXPECT_EQ(reader.sample_index().block_table.size(), 1);
+    EXPECT_THROW((void)reader.read({0, 13}), kr::Error);
+    reader.refresh();
+    EXPECT_THROW((void)reader.status(first), kr::Error); // old extent is not the new snapshot
+    auto index = reader.sample_index();
+    ASSERT_EQ(index.block_table.size(), 5);
+    EXPECT_EQ(index.chan_axis.size(), 0); // status never treats reserved slots as data
+    EXPECT_EQ(index.block_table.data_kind(0), 4);
+    EXPECT_EQ(index.block_table.data_kind(1), 8);
+    EXPECT_EQ(index.block_table[1].samples, (kr::SampleRange{4, 7}));
+    EXPECT_EQ(index.block_table.data_kind(2), 4);
+    status = reader.status(index);
+    EXPECT_EQ(status.last_complete_block, 3);
+    EXPECT_EQ(status.ongoing_block, 4);
+    EXPECT_EQ(status.completed_sample_end, 11);
+    EXPECT_EQ(status.blocks[2].expected_samples_present, false);
+    EXPECT_FALSE(status.blocks[1].expected_samples_present.has_value());
+    EXPECT_EQ(reader.status(index, {.completed_through = 13}).last_complete_block, 4);
+    EXPECT_THROW((void)reader.sample_index({}, std::vector<kr::SampleRange>{{0, 13}}), kr::Error);
+}
+
+TEST_F(ReductionIO, UnfinishedWriterDoesNotPublishAndEmptyTimestreamIsValid) {
+    ki::ToltecReader input(raw());
+    auto cal = input.header_calibration(0);
+    auto prepared = kr::prepare_calibration(cal, cal.channels);
+    auto path = dir / "partial.nc";
+    {
+        ki::TimeStreamWriter writer(path, input.info(), prepared, {0, 7}, 1.5);
+        EXPECT_THROW(writer.finish(), kr::Error);
+    }
+    EXPECT_FALSE(std::filesystem::exists(path));
+    EXPECT_EQ(std::distance(std::filesystem::directory_iterator(dir),
+                            std::filesystem::directory_iterator()),
+              1);
+    kw::SolveJob job;
+    job.input = dir / "input.nc";
+    job.output = dir / "empty.nc";
+    job.calibration_block = 0;
+    job.samples = kr::SampleRange{2, 2};
+    EXPECT_EQ(kw::run(job).samples, 0);
+}
+
+TEST_F(ReductionIO, AxisDefaultsUnitsAndTimestreamInteriorAreExplicit) {
+    auto path = raw(1, false, false);
+    {
+        File file;
+        nc(nc_open(path.c_str(), NC_WRITE, &file.id));
+        const char unit[] = "degree";
+        nc(nc_put_att_text(file.id, file.var("Header.Toltec.TonePhase"), "units", 6, unit));
+        // Matching endpoints must not conceal a change in the interior.
+        const double lo[]{100, 100, 101, 101, 100, 100, 100};
+        nc(nc_put_var_double(file.id, file.var("Data.Toltec.LoFreq"), lo));
+    }
+    ki::ToltecReader reader(path);
+    auto axes = reader.index();
+    EXPECT_EQ(axes.block_table.size(), 1);
+    EXPECT_EQ(axes.probe_axis.size(), 3);
+    EXPECT_EQ(axes.probe_axis.n_samples.sum(), 7);
+    EXPECT_TRUE(axes.chan_axis.tone_mask.all());
+    EXPECT_TRUE(axes.chan_axis.tone_amp.isNaN().all());
+    EXPECT_NEAR(axes.chan_axis.tone_phase(1), std::acos(-1) / 180, 1e-16);
+    EXPECT_EQ(reader.info().missing_tone_fields,
+              (std::vector<std::string>{"tone_amp", "tone_mask"}));
+    auto table_path = dir / "unknown-amplitude.ecsv";
+    ki::write_axis_ecsv(table_path, reader.info(), axes, ki::AxisTable::chan);
+    std::ifstream stream(table_path);
+    tula::ecsv::ECSVTable table(tula::ecsv::ECSVHeader::read(stream));
+    auto rows = aria::csv::CsvParser(stream).delimiter(' ');
+    table.load_rows(rows);
+    EXPECT_TRUE(std::isnan(table.col<double>("tone_amp")(0)));
+    EXPECT_TRUE(table.col<bool>("tone_mask")(1));
+    EXPECT_THROW((void)reader.index({}, {}, -1), kr::Error);
+    EXPECT_THROW((void)reader.index({}, {}, 1), kr::Error);
+
+    kw::SolveJob job;
+    job.input = path;
+    job.output = dir / "same.nc";
+    job.probe_output = job.output;
+    job.calibration_block = 0;
+    EXPECT_THROW((void)kw::run(job), kr::Error);
+    EXPECT_FALSE(std::filesystem::exists(job.output));
+}
+
+TEST_F(ReductionIO, CanonicalChanCalibrationAlignsByIdentity) {
+    auto legacy = ecsv();
+    std::ifstream input(legacy);
+    std::string text((std::istreambuf_iterator<char>(input)), {});
+    for (auto pos = text.find("channel_id"); pos != std::string::npos;
+         pos = text.find("channel_id")) {
+        text.replace(pos, 10, "chan");
+    }
+    auto canonical = dir / "canonical.ecsv";
+    {
+        std::ofstream output(canonical);
+        output << text;
+    }
+    auto cal = ki::read_calibration_ecsv(canonical);
+    EXPECT_EQ(cal.channels, (std::vector<kr::Index>{1, 0}));
+    auto prepared = kr::prepare_calibration(cal, std::vector<kr::Index>{0, 1});
+    EXPECT_EQ(prepared.calibration().channels, (std::vector<kr::Index>{0, 1}));
+}
+
+#ifdef KIDS_CLI_PATH
+namespace {
+std::string quote(const std::filesystem::path &p) {
+    std::string out = "'";
+    for (char c : p.string()) {
+        out += c == '\'' ? "'\\''" : std::string(1, c);
+    }
+    return out + "'";
+}
+} // namespace
+TEST_F(ReductionIO, CliStatusAndRollingYamlRespectCallerCompletion) {
+    const auto input = raw(4);
+    const auto status_path = dir / "status.yaml";
+    const auto command = quote(KIDS_CLI_PATH) + " status " + quote(input);
+    ASSERT_EQ(std::system((command + " > " + quote(status_path)).c_str()), 0);
+    auto status = YAML::LoadFile(status_path.string());
+    EXPECT_EQ(status["schema"].as<std::string>(), "kids.acquisition-status/1");
+    EXPECT_EQ(status["sample_end"].as<int>(), 7);
+    EXPECT_EQ(status["tone_header_slots"].as<int>(), 2);
+    EXPECT_EQ(status["last_complete_block"].as<int>(), 0);
+    EXPECT_EQ(status["ongoing_block"].as<int>(), 1);
+    EXPECT_EQ(status["completed_sample_end"].as<int>(), 4);
+    EXPECT_EQ(status["blocks"][0]["completion_source"].as<std::string>(), "next_block");
+    EXPECT_FALSE(status["blocks"][1]["expected_samples_present"].as<bool>());
+    EXPECT_FALSE(status["blocks"][1]["sweep_coverage"]["likely_complete"].as<bool>());
+    EXPECT_TRUE(status["packet_check"].IsNull());
+    ASSERT_EQ(std::system((command + " --accept-sweep-heuristic --sweep-completion-fraction 0.75 > " + quote(status_path)).c_str()), 0);
+    status = YAML::LoadFile(status_path.string());
+    EXPECT_EQ(status["last_complete_block"].as<int>(), 1);
+    EXPECT_EQ(status["blocks"][1]["completion_source"].as<std::string>(), "sample_coverage_heuristic");
+    ASSERT_EQ(std::system((command + " --last-block-complete > " + quote(status_path)).c_str()), 0);
+    status = YAML::LoadFile(status_path.string());
+    EXPECT_EQ(status["last_complete_block"].as<int>(), 1);
+    EXPECT_TRUE(status["ongoing_block"].IsNull());
+    EXPECT_EQ(status["blocks"][1]["completion_source"].as<std::string>(), "caller");
+    ASSERT_EQ(std::system((command + " --completed-through 7 > " + quote(status_path)).c_str()), 0);
+    status = YAML::LoadFile(status_path.string());
+    EXPECT_EQ(status["completed_sample_end"].as<int>(), 7);
+    EXPECT_NE(std::system((command + " --completed-through 6 > " + quote(status_path)).c_str()), 0);
+
+    // The two jobs see the same partial-count tail. Only the second job has
+    // acquisition-controller evidence that it has finished.
+    for (bool confirmed : {false, true}) {
+        const auto job_path = dir / "sweep.yaml";
+        const auto name = confirmed ? "confirmed.nc" : "rolling.nc";
+        {
+            std::ofstream job(job_path);
+            job << "schema: kids.job/1\noperation: sweep\ninput: input.nc\noutput: " << name
+                << "\nselection: {rolling: true";
+            if (confirmed) job << ", completed_through: 7";
+            job << "}\n";
+        }
+        ASSERT_EQ(std::system((quote(KIDS_CLI_PATH) + " run " + quote(job_path)).c_str()), 0);
+        File output;
+        nc(nc_open((dir / name).c_str(), NC_NOWRITE, &output.id));
+        EXPECT_EQ(output.values("bin_block", 2), (std::vector<double>(2, confirmed ? 1 : 0)));
+    }
+}
+TEST_F(ReductionIO, CliRunsYamlRelativeToJobAndRejectsUnknownKeys) {
+    (void)raw();
+    auto job = dir / "job.yaml";
+    {
+        std::ofstream out(job);
+        out << "schema: kids.job/1\noperation: solve\ninput: input.nc\noutput: "
+               "output.nc\n"
+               "calibration: {source: header, block: 0}\nselection: {channels: "
+               "[1], samples: [1, "
+               "4]}\n"
+               "execution: {mode: thr, threads: 2, chunk_samples: 1}\n";
+        out << "tables: {block: block.ecsv, chan: chan.ecsv, probe: probe.ecsv}\n";
+    }
+    auto command = quote(KIDS_CLI_PATH) + " run " + quote(job);
+    EXPECT_EQ(std::system(command.c_str()), 0);
+    for (const auto *name : {"block.ecsv", "chan.ecsv", "probe.ecsv"}) {
+        EXPECT_TRUE(std::filesystem::exists(dir / name));
+    }
+    File output;
+    nc(nc_open((dir / "output.nc").c_str(), NC_NOWRITE, &output.id));
+    EXPECT_EQ(output.values("chan", 1), (std::vector<double>{1}));
+    std::ofstream append(job, std::ios::app);
+    append << "fitreportdir: /tmp\n";
+    append.close();
+    EXPECT_NE(std::system(command.c_str()), 0);
+}
+#endif

@@ -11,6 +11,7 @@ std::unordered_map<std::string_view, std::string> _ = {
     // processed ts data
     {"xs", "Data.Kids.xs"},
     {"rs", "Data.Kids.rs"},
+    {"flags", "Data.Kids.flags"},
     {"its", "Data.Kids.its"},
     {"qts", "Data.Kids.qts"},
     {"phs", "Data.Kids.phs"},
@@ -97,6 +98,9 @@ kids::TimeStreamSolverResult::save_to_nc(NcFileIO &io, bool header_only) const {
     auto &fo = io.file_obj();
     const auto &filepath = io.filepath();
     meta.set("source", filepath);
+    fo.putAtt("reduction_contract", std::string(reduction::contract_version));
+    if (meta.has("calibration_source")) fo.putAtt("calibration_source", meta.get_str("calibration_source"));
+    if (meta.has("iq_normalization")) fo.putAtt("iq_normalization", netCDF::ncDouble, meta.get_typed<double>("iq_normalization"));
 
     using Eigen::Index;
 
@@ -108,6 +112,7 @@ kids::TimeStreamSolverResult::save_to_nc(NcFileIO &io, bool header_only) const {
     using namespace netCDF::exceptions;
 
     auto check_data_range = [](auto name, const auto &m) {
+        if (m.size() == 0) return;
         auto r = m.maxCoeff() - m.minCoeff();
         SPDLOG_INFO("data range of {}: {}", name, r);
     };
@@ -122,6 +127,18 @@ kids::TimeStreamSolverResult::save_to_nc(NcFileIO &io, bool header_only) const {
         NcVar v_fs = add_var(fo, "fs", netCDF::ncDouble, d_ntones);
         check_data_range("fs", fs);
         v_fs.putVar(fs.data());
+        if (calibration_flags.size() == ntones) {
+            auto v = fo.addVar("Header.Kids.calibration_flags", netCDF::ncByte, d_ntones);
+            v.putAtt("flag_meanings", "nonphysical_model unusable_model");
+            v.putVar(calibration_flags.data());
+        }
+        if (!calibration.fit_flags.empty()) {
+            // Classic NetCDF has no uint32; float64 exactly represents all bits.
+            const std::vector<double> values(calibration.fit_flags.begin(), calibration.fit_flags.end());
+            fo.addVar("Header.Kids.fit_flag", netCDF::ncDouble, d_ntones).putVar(values.data());
+        }
+        if (calibration.f_out_hz.size())
+            fo.addVar("Header.Kids.f_out", netCDF::ncDouble, d_ntones).putVar(calibration.f_out_hz.data());
         fo.sync();
 
         {
@@ -172,19 +189,26 @@ kids::TimeStreamSolverResult::save_to_nc(NcFileIO &io, bool header_only) const {
 
         for (const auto &key :
              {"flo_center", "fsmp", "atten_sense", "atten_drive"}) {
+            if (!meta.has(key)) continue;
             NcVar v = add_var(fo, key, netCDF::ncDouble);
             v.putVar(&std::get<double>(meta.at(key)));
             fo.sync();
         }
 
         for (const auto &key : {"kind", "modelspec", "source", "cal_file"}) {
+            if (!meta.has(key)) continue;
             NcVar v = add_var(fo, key, netCDF::ncChar, d_strlen);
-            v.putVar(std::get<std::string>(meta.at(key)).data());
+            const auto &value = std::get<std::string>(meta.at(key));
+            if (value.size() >= 1024) throw std::runtime_error("legacy NetCDF string exceeds 1023 bytes");
+            std::array<char,1024> padded{};
+            std::copy(value.begin(),value.end(),padded.begin());
+            v.putVar(padded.data());
             fo.sync();
         }
         for (const auto &key :
              {"kindvar", "roachid", "obsid", "subobsid", "scanid",
               "cal_roachid", "cal_obsid", "cal_subobsid", "cal_scanid"}) {
+            if (!meta.has(key)) continue;
             NcVar v = add_var(fo, key, netCDF::ncInt);
             v.putVar(&std::get<int>(meta.at(key)));
             fo.sync();
@@ -241,6 +265,7 @@ kids::TimeStreamSolverResult::append_to_nc(NcFileIO &io) const {
         // std::vector<std::size_t> s{SIZET(ntimes), SIZET(ntones)};
         NcVar v_xs = add_var(fo, "xs", netCDF::ncDouble, d_ntimes, d_ntones);
         NcVar v_rs = add_var(fo, "rs", netCDF::ncDouble, d_ntimes, d_ntones);
+        NcVar v_flags = add_var(fo, "flags", netCDF::ncByte, d_ntimes, d_ntones);
         NcVar v_ts = add_var(fo, "ts", netCDF::ncInt, d_ntimes, d_ntimecols);
 
         std::vector<std::size_t> i0{ntimes_exists, 0};
@@ -248,6 +273,9 @@ kids::TimeStreamSolverResult::append_to_nc(NcFileIO &io) const {
         std::vector<std::size_t> s_t{1, d_ntimecols.getSize()};
 
         const auto &tdata = data.wcs.time_axis.data;
+        if (tdata.rows() != data_out.xs.data.rows() || flags.rows() != data_out.xs.data.rows() ||
+            flags.cols() != data_out.xs.data.cols())
+            throw std::runtime_error("time axis or flags do not match solved data");
         assert(d_ntimecols.getSize() == TULA_SIZET(tdata.cols()));
         assert(d_ntones.getSize() == TULA_SIZET(data_out.xs.data.cols()));
         auto ntimes = data_out.xs.data.rows();
@@ -260,6 +288,7 @@ kids::TimeStreamSolverResult::append_to_nc(NcFileIO &io) const {
                 i0[0] = ntimes_exists + ii;
                 v_xs.putVar(i0, s_d, data_out.xs().row(ii).data());
                 v_rs.putVar(i0, s_d, data_out.rs().row(ii).data());
+                v_flags.putVar(i0, s_d, flags.row(ii).data());
                 v_ts.putVar(i0, s_t, tdata.row(ii).data());
             };
 

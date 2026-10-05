@@ -1,0 +1,296 @@
+#include <CLI/CLI.hpp>
+#include <chrono>
+#include <iostream>
+#include <kids/config.h>
+#include <kids/reduction/workflow.h>
+#include <set>
+#include <spdlog/sinks/stdout_color_sinks.h>
+#include <tula/logging.h>
+#include <yaml-cpp/yaml.h>
+
+namespace kw = kids::workflow;
+namespace kr = kids::reduction;
+namespace {
+void keys(const YAML::Node &node, std::initializer_list<std::string_view> allowed) {
+    if (!node.IsMap()) {
+        throw std::invalid_argument("job sections must be mappings");
+    }
+    std::set<std::string> seen;
+    for (const auto &entry : node) {
+        auto key = entry.first.as<std::string>();
+        if (!seen.insert(key).second ||
+            std::find(allowed.begin(), allowed.end(), key) == allowed.end()) {
+            throw std::invalid_argument("unknown or duplicate job key: " + key);
+        }
+    }
+}
+template <class T> void assign(const YAML::Node &node, const char *key, T &out) {
+    if (node[key]) {
+        out = node[key].as<T>();
+    }
+}
+template <class T> void assign(const YAML::Node &node, const char *key, std::optional<T> &out) {
+    if (node[key]) {
+        out = node[key].as<T>();
+    }
+}
+kr::SampleRange range(const std::vector<kr::Index> &v) {
+    if (v.size() != 2 || v[0] < 0 || v[1] < v[0]) {
+        throw std::invalid_argument("sample range must be [begin, end), with 0 <= begin <= end");
+    }
+    return {v[0], v[1]};
+}
+kr::SweepGrouping grouping(const std::string &value) {
+    if (value == "frequency") {
+        return kr::SweepGrouping::frequency;
+    }
+    if (value == "dwell") {
+        return kr::SweepGrouping::dwell;
+    }
+    throw std::invalid_argument("grouping must be frequency or dwell");
+}
+kw::Report yaml_job(const std::filesystem::path &path) {
+    const auto doc = YAML::LoadFile(path.string());
+    keys(doc, {"schema", "operation", "input", "output", "calibration", "selection", "execution",
+               "normalization", "sweep", "tables", "tone_block"});
+    if (!doc["schema"] || doc["schema"].as<std::string>() != "kids.job/1") {
+        throw std::invalid_argument("job schema must be kids.job/1");
+    }
+    auto resolve = [&](const YAML::Node &node) {
+        std::filesystem::path p = node.as<std::string>();
+        if (p.empty()) {
+            throw std::invalid_argument("empty job path");
+        }
+        return p.is_absolute() ? p : path.parent_path() / p;
+    };
+    auto tables = [&](auto &job) {
+        if (auto node = doc["tables"]) {
+            keys(node, {"block", "chan", "probe"});
+            if (node["block"])
+                job.block_output = resolve(node["block"]);
+            if (node["chan"])
+                job.chan_output = resolve(node["chan"]);
+            if (node["probe"])
+                job.probe_output = resolve(node["probe"]);
+        }
+    };
+    const auto operation = doc["operation"].as<std::string>();
+    if (operation == "solve") {
+        if (doc["sweep"]) {
+            throw std::invalid_argument("sweep settings do not apply to solve");
+        }
+        kw::SolveJob job;
+        job.input = resolve(doc["input"]);
+        job.output = resolve(doc["output"]);
+        tables(job);
+        assign(doc, "tone_block", job.tone_block);
+        if (auto node = doc["calibration"]) {
+            keys(node, {"source", "path", "block", "accumlen", "order"});
+            auto source = node["source"].as<std::string>();
+            if (source == "ecsv") {
+                job.calibration_file = resolve(node["path"]);
+            } else if (source != "header" || node["path"]) {
+                throw std::invalid_argument(
+                    "calibration source must be header or ecsv with a path");
+            }
+            assign(node, "block", job.calibration_block);
+            assign(node, "accumlen", job.calibration_accumlen);
+            if (node["order"]) {
+                auto order = node["order"].as<std::string>();
+                if (order != "chan" && order != "channel_id" && order != "input") {
+                    throw std::invalid_argument("calibration order must be channel_id or input");
+                }
+                job.positional_calibration = order == "input";
+            }
+        }
+        if (auto node = doc["selection"]) {
+            keys(node, {"channels", "samples"});
+            assign(node, "channels", job.channels);
+            if (node["samples"]) {
+                job.samples = range(node["samples"].as<std::vector<kr::Index>>());
+            }
+        }
+        if (auto node = doc["execution"]) {
+            keys(node, {"mode", "threads", "chunk_samples"});
+            assign(node, "mode", job.execution.mode);
+            assign(node, "threads", job.execution.threads);
+            assign(node, "chunk_samples", job.execution.chunk_samples);
+        }
+        assign(doc, "normalization", job.normalization);
+        return kw::run(job);
+    }
+    if (operation == "sweep") {
+        if (doc["calibration"] || doc["normalization"] || doc["execution"] || doc["tone_block"]) {
+            throw std::invalid_argument("calibration, normalization and execution settings do not "
+                                        "apply to sweep preparation");
+        }
+        kw::SweepJob job;
+        job.input = resolve(doc["input"]);
+        job.output = resolve(doc["output"]);
+        tables(job);
+        if (auto node = doc["selection"]) {
+            keys(node, {"channels", "blocks", "all_blocks", "rolling", "completed_through",
+                        "accept_sweep_heuristic", "sweep_completion_fraction"});
+            assign(node, "channels", job.channels);
+            assign(node, "blocks", job.blocks);
+            assign(node, "all_blocks", job.all_blocks);
+            assign(node, "rolling", job.rolling);
+            assign(node, "accept_sweep_heuristic", job.accept_sweep_heuristic);
+            assign(node, "sweep_completion_fraction", job.sweep_completion_fraction);
+            assign(node, "completed_through", job.completed_through);
+        }
+        if (auto node = doc["sweep"]) {
+            keys(node, {"split_resets", "block_ranges", "grouping", "uncertainty", "probe_output"});
+            assign(node, "split_resets", job.indexing.split_resets);
+            assign(node, "uncertainty", job.uncertainty);
+            if (node["grouping"]) {
+                job.grouping = grouping(node["grouping"].as<std::string>());
+            }
+            if (node["probe_output"]) {
+                if (job.probe_output) {
+                    throw std::invalid_argument("probe output specified in both tables and sweep");
+                }
+                job.probe_output = resolve(node["probe_output"]);
+            }
+            if (node["block_ranges"]) {
+                for (const auto &b : node["block_ranges"]) {
+                    job.explicit_blocks.push_back(range(b.as<std::vector<kr::Index>>()));
+                }
+            }
+        }
+        return kw::run(job);
+    }
+    throw std::invalid_argument("job operation must be solve or sweep");
+}
+
+void print_status(const std::filesystem::path &path, kr::CompletionEvidence evidence) {
+    kids::io::ToltecReader input(path);
+    const auto acquisition = input.inspect({.completion = evidence, .include_channel_axis = false});
+    std::cout << kids::io::status_yaml(input.info(), acquisition.status) << '\n';
+}
+} // namespace
+
+int main(int argc, char **argv) {
+    CLI::App app{"Kidscpp native sweep preparation and timestream solving"};
+    app.set_version_flag("--version", KIDSCPP_VERSION);
+    app.require_subcommand(1, 1);
+    kw::SolveJob solve;
+    kw::SweepJob sweep;
+    std::string calibration{"header"}, order{"chan"}, group{"frequency"};
+    std::vector<kr::Index> samples;
+    bool no_reset{false}, no_uncertainty{false};
+    std::string jobfile, log_level{"info"};
+    std::filesystem::path status_input;
+    kr::CompletionEvidence status_evidence;
+    app.add_option("--log-level", log_level, "Diagnostic logging on stderr")
+        ->check(CLI::IsMember({"trace", "debug", "info", "warning", "error", "critical", "off"}));
+    auto table_options = [](CLI::App *command, auto &job) {
+        command->add_option("--block-output", job.block_output, "ECSV block index table");
+        command->add_option("--chan-output", job.chan_output, "ECSV channel axis table");
+        command->add_option("--probe-output", job.probe_output, "ECSV probe axis table");
+    };
+    auto *s =
+        app.add_subcommand("solve", "Solve timestream I/Q using header or exact ECSV calibration");
+    s->add_option("input", solve.input)->required();
+    table_options(s, solve);
+    s->add_option("--tone-block", solve.tone_block,
+                  "Explicit header tone block for multiblock headers");
+    s->add_option("-o,--output", solve.output)->required();
+    s->add_option("--calibration", calibration, "header or an exact ECSV path");
+    s->add_option("--calibration-block", solve.calibration_block,
+                  "Required for a header containing several models");
+    s->add_option("--calibration-order", order,
+                  "chan (or legacy channel_id) or explicit positional order: input")
+        ->check(CLI::IsMember({"chan", "channel_id", "input"}));
+    s->add_option("--calibration-accumlen", solve.calibration_accumlen,
+                  "Calibration I/Q accumulation length");
+    s->add_option("--normalization", solve.normalization,
+                  "Explicit I/Q divisor; bypasses accumulation-length inference");
+    s->add_option("--channels", solve.channels, "Original zero-based channel IDs, in output order")
+        ->delimiter(',');
+    s->add_option("--samples", samples, "Half-open sample bounds: BEGIN END")->expected(2);
+    s->add_option("--execution", solve.execution.mode, "GrPPI backend")
+        ->check(CLI::IsMember({"seq", "thr", "omp"}));
+    s->add_option("--threads", solve.execution.threads, "Threads per process (default 1)")
+        ->check(CLI::PositiveNumber);
+    s->add_option("--chunk-samples", solve.execution.chunk_samples,
+                  "Samples per numerical chunk (default 4096)")
+        ->check(CLI::PositiveNumber);
+    auto *w = app.add_subcommand("sweep",
+                                 "Prepare sweep means, uncertainties, frequencies and probe index");
+    w->add_option("input", sweep.input)->required();
+    w->add_option("-o,--output", sweep.output)->required();
+    w->add_option("--channels", sweep.channels)->delimiter(',');
+    w->add_option("--blocks", sweep.blocks, "Explicit block IDs; default: latest completed block")
+        ->delimiter(',');
+    w->add_flag("--all-blocks", sweep.all_blocks, "Reduce all acquired sweep blocks, including ongoing blocks");
+    w->add_flag("--rolling", sweep.rolling, "Leave the unconfirmed tail open; reduce the latest completed sweep");
+    w->add_option("--completed-through", sweep.completed_through,
+                  "Exclusive block boundary confirmed by the acquisition caller");
+    w->add_flag("--accept-sweep-heuristic", sweep.accept_sweep_heuristic,
+                "Allow inferred completion from received/expected sample coverage");
+    w->add_option("--sweep-completion-fraction", sweep.sweep_completion_fraction,
+                  "Sweep completion estimate threshold (default 0.9)");
+    w->add_option("--grouping", group)->check(CLI::IsMember({"frequency", "dwell"}));
+    w->add_flag("--no-split-resets", no_reset,
+                "Treat all samples as one block; explicit boundaries are "
+                "available in YAML");
+    w->add_flag("--no-uncertainty", no_uncertainty);
+    table_options(w, sweep);
+    auto *j = app.add_subcommand(
+        "run", "Run a strict kids.job/1 YAML job; paths are relative to the job file");
+    j->add_option("job", jobfile)->required();
+    auto *status = app.add_subcommand("status", "Inspect acquisition progress without loading detector I/Q");
+    status->add_option("input", status_input)->required();
+    status->add_flag("--last-block-complete", status_evidence.last_block_complete,
+                     "Caller confirms the final acquired block has finished");
+    status->add_option("--completed-through", status_evidence.completed_through,
+                       "Exclusive block boundary confirmed by the acquisition caller");
+    status->add_flag("--accept-sweep-heuristic", status_evidence.accept_sweep_heuristic,
+                     "Allow the coverage estimate to close an unconfirmed sweep tail");
+    status->add_option("--sweep-completion-fraction", status_evidence.sweep_completion_fraction,
+                       "Sweep completion estimate threshold (default 0.9)");
+    try {
+        app.parse(argc, argv);
+        spdlog::set_default_logger(spdlog::stderr_color_mt("kidscpp"));
+        spdlog::set_pattern("[%H:%M:%S.%e] [%P] [%l] %v");
+        tula::logging::init(spdlog::level::from_str(log_level), false);
+        if (*status) {
+            print_status(status_input, status_evidence);
+            return 0;
+        }
+        const auto start = std::chrono::steady_clock::now();
+        kw::Report report;
+        if (*s) {
+            if (calibration != "header") {
+                solve.calibration_file = calibration;
+            }
+            solve.positional_calibration = order == "input";
+            if (!samples.empty()) {
+                solve.samples = range(samples);
+            }
+            report = kw::run(solve);
+        } else if (*w) {
+            sweep.grouping = grouping(group);
+            sweep.indexing.split_resets = !no_reset;
+            sweep.uncertainty = !no_uncertainty;
+            report = kw::run(sweep);
+        } else {
+            report = yaml_job(jobfile);
+        }
+        auto ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+                .count();
+        std::cout << "samples=" << report.samples << " channels=" << report.channels;
+        if (report.blocks) {
+            std::cout << " blocks=" << report.blocks << " probes=" << report.probes;
+        }
+        std::cout << " elapsed_ms=" << ms << '\n';
+        return 0;
+    } catch (const CLI::ParseError &e) {
+        return app.exit(e);
+    } catch (const std::exception &e) {
+        std::cerr << "kidscpp: " << e.what() << '\n';
+        return 1;
+    }
+}

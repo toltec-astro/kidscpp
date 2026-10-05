@@ -1,0 +1,51 @@
+Diagnostic cProfile only: three SweepReducer calls, imports completed before profiling.
+Instrumentation increases runtime; use the uninstrumented JSON for latency.
+
+Sun Oct  4 22:40:18 2026    kidscpp/design/benchmarks/sweep_prepare/build/preparation.pstats
+
+         1315658 function calls (1272703 primitive calls) in 0.464 seconds
+
+   Ordered by: cumulative time
+   List reduced from 1056 to 40 due to restriction <40>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.000    0.000    0.464    0.464 python_worker.py:64(main)
+        3    0.000    0.000    0.435    0.145 sweep.py:287(__call__)
+        3    0.000    0.000    0.418    0.139 sweep.py:407(_reduce)
+        6    0.021    0.004    0.352    0.059 sweep.py:478(_reduce_single_block)
+      252    0.002    0.000    0.233    0.001 merge.py:696(merge_core)
+      234    0.000    0.000    0.228    0.001 dataset.py:1427(__setitem__)
+      234    0.000    0.000    0.227    0.001 dataset.py:5700(update)
+      234    0.002    0.000    0.226    0.001 merge.py:1194(dataset_update_method)
+      270    0.000    0.000    0.146    0.001 alignment.py:763(align)
+      261    0.002    0.000    0.143    0.001 alignment.py:971(deep_align)
+      270    0.001    0.000    0.139    0.001 alignment.py:650(align)
+    10902    0.010    0.000    0.121    0.000 variable.py:942(_copy)
+      267    0.001    0.000    0.116    0.000 alignment.py:637(reindex_all)
+      528    0.001    0.000    0.116    0.000 alignment.py:616(_reindex_one)
+      525    0.004    0.000    0.109    0.000 dataset.py:1186(_copy)
+      519    0.000    0.000    0.106    0.000 dataset.py:1087(copy)
+      528    0.002    0.000    0.099    0.000 dataset.py:3415(_reindex_callback)
+    12099    0.008    0.000    0.067    0.000 variable.py:976(_replace)
+    13581    0.009    0.000    0.057    0.000 variable.py:370(__init__)
+        3    0.000    0.000    0.055    0.018 concat.py:90(concat)
+        3    0.001    0.000    0.055    0.018 concat.py:605(_dataset_concat)
+      543    0.011    0.000    0.050    0.000 merge.py:226(merge_collected)
+     7392    0.003    0.000    0.043    0.000 indexing.py:972(__init__)
+     2124    0.001    0.000    0.043    0.000 fromnumeric.py:3871(std)
+     2124    0.002    0.000    0.041    0.000 _methods.py:217(_std)
+      255    0.000    0.000    0.041    0.000 indexing.py:975(get_duck_array)
+      246    0.000    0.000    0.041    0.000 indexing.py:929(get_duck_array)
+      246    0.000    0.000    0.040    0.000 indexing.py:766(get_duck_array)
+      246    0.000    0.000    0.040    0.000 netCDF4_.py:116(__getitem__)
+      246    0.000    0.000    0.040    0.000 indexing.py:1134(explicit_indexing_adapter)
+     7764    0.005    0.000    0.039    0.000 indexing.py:901(_wrap_numpy_scalars)
+     2124    0.023    0.000    0.039    0.000 _methods.py:148(_var)
+      246    0.000    0.000    0.037    0.000 netCDF4_.py:121(_getitem)
+     3564    0.001    0.000    0.036    0.000 core.py:372(copy)
+      132    0.000    0.000    0.034    0.000 variable.py:3085(concat)
+      246    0.028    0.000    0.033    0.000 {built-in method _operator.getitem}
+    13581    0.005    0.000    0.030    0.000 core.py:254(__init__)
+    13587    0.011    0.000    0.025    0.000 core.py:502(_parse_dimensions)
+  804/702    0.000    0.000    0.025    0.000 {built-in method numpy.asarray}
+      525    0.002    0.000    0.025    0.000 merge.py:358(collect_variables_and_indexes)

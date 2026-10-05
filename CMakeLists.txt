@@ -12,6 +12,12 @@ include(CTest)
 include(GNUInstallDirs)
 
 find_package(TulaCMake 3 CONFIG REQUIRED)
+find_package(Eigen3 3.4 CONFIG REQUIRED)
+find_package(netCDF CONFIG REQUIRED)
+# NetCDF 4.9 static exports can reference the HL target without requesting it.
+if(netCDF_HAS_HDF5 AND NOT TARGET hdf5::hdf5_hl)
+    find_package(HDF5 REQUIRED COMPONENTS C HL)
+endif()
 find_package(
     tula 3.1 CONFIG REQUIRED
     COMPONENTS
@@ -23,6 +29,30 @@ find_package(
         enum
         grppi
 )
+
+add_library(kids_reduction STATIC
+    src/kids/reduction/acquisition.cpp
+    src/kids/reduction/sweep.cpp
+    src/kids/reduction/timestream.cpp
+)
+add_library(kids::reduction ALIAS kids_reduction)
+set_target_properties(kids_reduction PROPERTIES EXPORT_NAME reduction POSITION_INDEPENDENT_CODE ON)
+target_compile_features(kids_reduction PUBLIC cxx_std_23)
+target_include_directories(kids_reduction PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+)
+target_link_libraries(kids_reduction PUBLIC Eigen3::Eigen)
+
+add_library(kids_io STATIC src/kids/io/reader.cpp src/kids/io/writer.cpp)
+add_library(kids::io ALIAS kids_io)
+set_target_properties(kids_io PROPERTIES EXPORT_NAME io POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(kids_io PUBLIC kids::reduction PRIVATE netCDF::netcdf tula::ecsv)
+
+add_library(kids_workflow STATIC src/kids/reduction/workflow.cpp)
+add_library(kids::workflow ALIAS kids_workflow)
+set_target_properties(kids_workflow PROPERTIES EXPORT_NAME workflow POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(kids_workflow PUBLIC kids::io PRIVATE tula::grppi tula::logging)
 
 add_library(kidscpp_config INTERFACE)
 add_library(kids::config ALIAS kidscpp_config)
@@ -74,6 +104,9 @@ target_link_libraries(
         tula::enum
         tula::grppi
         kids::config
+        kids::reduction
+        kids::io
+        netCDF::netcdf
 )
 
 install(
@@ -92,9 +125,18 @@ tula_cmake_install_package(
     EXPORT kidscppTargets
     NAMESPACE kids::
     VERSION "${PROJECT_VERSION}"
-    TARGETS kids kidscpp_config
+    TARGETS kids kids_reduction kids_io kids_workflow kidscpp_config
     CONFIG_TEMPLATE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/kidscppConfig.cmake.in"
 )
+
+option(KIDS_BUILD_CLI "Build the standalone Kidscpp command" ON)
+if(KIDS_BUILD_CLI)
+    find_package(CLI11 2.4 CONFIG REQUIRED)
+    add_executable(kidscpp src/kids/main.cpp)
+    set_target_properties(kidscpp PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)
+    target_link_libraries(kidscpp PRIVATE kids::workflow kids::config CLI11::CLI11 tula::ecsv tula::logging)
+    install(TARGETS kidscpp RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+endif()
 
 option(
     KIDS_BUILD_TESTS

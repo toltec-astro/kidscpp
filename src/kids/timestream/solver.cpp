@@ -1,366 +1,197 @@
-#include "kids/timestream/solver.h"
-#include "kids/timestream/model.h"
-#include "kids/timestream/solver_psd.h"
-#include <tula/algorithm/ei_stats.h>
-#include <tula/algorithm/index.h>
-#include <tula/container.h>
-#include <tula/datatable.h>
-#include <tula/ecsv/core.h>
-#include <tula/filename.h>
+#include <kids/io/reduction.h>
+#include <kids/timestream/solver.h>
+#include <kids/timestream/solver_psd.h>
+#include <numeric>
 #include <tula/grppi.h>
-#include <tula/logging.h>
 
-using Eigen::Index;
-
-kids::TimeStreamSolver::TimeStreamSolver(
-    const kids::TimeStreamSolver::Config &config_)
-    : config(config_) {}
-
+namespace kids {
 namespace {
-
-// key mapper to retrieve the meta from table header
-std::vector<std::pair<std::string, std::string>> _{
-    {"roachid", "Header.Toltec.RoachIndex"},
-    {"obsid", "Header.Toltec.ObsNum"},
-    {"subobsid", "Header.Toltec.SubObsNum"},
-    {"scanid", "Header.Toltec.ScanNum"},
-    {"accumlen", "Header.Toltec.AccumLen"}};
-
-template <typename Config, typename meta_t>
-auto loadfitreport(const Config &config, const meta_t &meta) {
-    namespace fs = std::filesystem;
-    std::string filepath{};
-    if (config.has("fitreportfile")) {
-        filepath = config.get_str("fitreportfile");
-    } else if (config.has("fitreportdir")) {
-        auto m = [&](const auto &key) {
-            return meta.template get_typed<int>(key);
-        };
-        const auto pattern0 =
-            fmt::format("{}{:d}_{:06d}_{:03d}_0001.+\\.txt",
-                        meta.get_str("instru"), m("roachid"),
-                        m("obsid"), m("subobsid"));
-        const auto pattern1 = meta.get_str("cal_file");
-        auto dir = config.get_str("fitreportdir");
-        SPDLOG_TRACE("look for fitreport dir {} with pattern {}", dir, pattern0);
-        auto candidates0 = tula::filename_utils::find_regex(dir, pattern0);
-        if (!candidates0.empty()) {
-            filepath = candidates0[0];
-        } else {
-            SPDLOG_TRACE("look for fitreport dir {} with cal pattern {}", dir, pattern1);
-            auto candidates1 = tula::filename_utils::find_regex(dir, pattern1);
-            if (!candidates1.empty()) {
-                filepath = candidates1[0];
+double number(const TimeStreamSolver::Config &config, const char *key) {
+    return std::visit(
+        [&](const auto &value) -> double {
+            using T = std::decay_t<decltype(value)>;
+            if constexpr (std::is_arithmetic_v<T> && !std::is_same_v<T, bool>) {
+                return static_cast<double>(value);
             } else {
-                throw std::runtime_error(fmt::format(
-                    "no fit report found in {} that matches {} or {}", dir, pattern0, pattern1));
+                throw reduction::Error(reduction::ErrorCode::input,
+                                       "expected numeric configuration field: " + std::string(key));
             }
-        }
-    } else {
-        throw std::runtime_error(
-            fmt::format("no fit report location specified."));
-    }
-    SPDLOG_INFO("use fitreport file {}", filepath);
-    std::vector<std::string> header;
-    Eigen::MatrixXd table;
-    meta_t meta_cal{};
-
-    try {
-        YAML::Node meta_;
-        table = datatable::read<double, datatable::Format::ecsv>(
-            filepath, &header, &meta_);
-        auto meta_map =
-            tula::ecsv::meta_to_map<typename meta_t::storage_t::key_type,
-                                    typename meta_t::storage_t::mapped_type>(
-                meta_, &meta_);
-        meta_cal = meta_t{std::move(meta_map)};
-        if (!meta_.IsNull()) {
-            SPDLOG_WARN("un recongnized meta:\n{}", YAML::Dump(meta_));
-        }
-    } catch (datatable::ParseError &e) {
-        SPDLOG_WARN("unable to read fitreport file as ECSV {}: {}", filepath,
-                    e.what());
-        try {
-            table = datatable::read<double, datatable::Format::ascii>(filepath,
-                                                                      &header);
-        } catch (datatable::ParseError &e) {
-            SPDLOG_WARN("unable to read fitreport file as ASCII {}: {}",
-                        filepath, e.what());
-            throw e;
-        }
-    }
-    SPDLOG_INFO("meta_cal: {}", meta_cal.pformat());
-    return std::tuple{
-        kids::ToneAxis(std::move(table).transpose(), std::move(header)),
-        std::move(meta_cal)};
+        },
+        config.at(key));
 }
-
 } // namespace
+TimeStreamSolver::TimeStreamSolver(const Config &config_) : config(config_) {}
 
-kids::TimeStreamSolverResult kids::TimeStreamSolver::operator()(
-    const kids::TimeStreamSolver::RawTimeStreamData &data,
-    const kids::TimeStreamSolver::Config &config_) const {
-    // merge the config object
-    Config config{this->config};
-    config.update(config_);
-    SPDLOG_DEBUG("run kids solver with config: {}", config.pformat());
-    using meta_t = Config;
-    // try load fitreport
-    kids::ToneAxis tone_axis;
-    meta_t meta_cal;
-    try {
-        // tula::logging::scoped_loglevel<spdlog::level::trace> l0;
-        std::tie(tone_axis, meta_cal) = loadfitreport(config, data.meta);
-    } catch (std::runtime_error &e) {
-        SPDLOG_WARN("unable to load fitreport file: {}", e.what());
-        SPDLOG_INFO("use built-in model params");
-        tone_axis = data.wcs.tone_axis;
+TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &data,
+                                                    const Config &override) const {
+    namespace kr = reduction;
+    Config options{config};
+    options.update(override);
+    if (options.has("fitreportdir")) {
+        throw kr::Error(
+            kr::ErrorCode::input,
+            "fitreportdir discovery was removed: resolve an exact fitreportfile in the caller");
     }
-    auto &tone_data = tone_axis.data;
-    auto &tone_data_header = tone_axis.row_labels.labels();
-    auto fs = tone_axis("f_in");
-
-    SPDLOG_TRACE("tone data header: {}", tone_data_header);
-    SPDLOG_TRACE("tone data{}", tone_data);
-    SPDLOG_TRACE("tone fs{}", fs);
-    SPDLOG_TRACE("meta_cal{}", meta_cal.pformat());
-    // data geometry
-    Index ntimes, ntones;
-    std::tie(ntimes, ntones) = tula::alg::shape(data.is());
-    double fsmp = data.meta.get_typed<double>("fsmp");
-    const Index nfft = 2048;
-    auto [npts, nfs, df] = ::internal::fftstat(nfft, fsmp);
-
-    // ex policy
-    auto toneindices = tula::container_utils::index(ntones);
-    auto ex = tula::grppi_utils::dyn_ex(config.get_str("exmode"));
-    SPDLOG_TRACE("use grppi ex mode {}", config.get_str("exmode"));
-
-    using Eigen::MatrixXd;
-    using Eigen::VectorXd;
-    using internal::RMatrixXd;
-    // data objects
-    RMatrixXd xs(ntimes, ntones);
-    RMatrixXd rs(ntimes, ntones);
-    RMatrixXd its(ntimes, ntones);
-    RMatrixXd qts(ntimes, ntones);
-
-    // optional
-    auto extra_output = config.get_typed<bool>("extra_output");
-    SPDLOG_INFO("compute extra output: {}", extra_output ? "yes" : "no");
-    RMatrixXd phs;
-
-    VectorXd fxx;
-    MatrixXd ipxx;
-    MatrixXd qpxx;
-    MatrixXd phpxx;
-    MatrixXd xpxx;
-    MatrixXd rpxx;
-
-    constexpr auto modelspec = kids::CalibrationModel::S21WithGainLinTrend;
-    using Model = kids::CalibrationModelTraits<modelspec>;
-    // make mdl param on axis 1
-    auto mdl = tone_data.array().bottomRows(Model::parameter_count);
-    //  0  1   2   3  4  5      6       7       8       9          10
-    // fp Qr, Qc, fr, A, normI, normQ, slopeI, slopeQ, interceptI, interceptQ
-    SPDLOG_TRACE("mdl{}", mdl);
-
-    {
-        tula::logging::scoped_timeit t0{"calc x"};
-
-        if (extra_output) {
-            // raw phase angle
-            phs.resize(ntimes, ntones);
+    const auto ntimes = data.is().rows(), ntones = data.is().cols();
+    std::vector<kr::Index> channels(ntones);
+    std::iota(channels.begin(), channels.end(), 0);
+    kr::Calibration cal;
+    if (options.has("fitreportfile")) {
+        std::string order =
+            options.has("calibration_order") ? options.get_str("calibration_order") : "channel_id";
+        if (order != "channel_id" && order != "input") {
+            throw kr::Error(kr::ErrorCode::selection,
+                            "calibration_order must be channel_id or input");
         }
-
-        // make chunks
-        std::vector<std::pair<Index, Index>> chunks;
-        const Index chunksize = std::min(4880l, ntimes);
-        for (Index i = 0; i + chunksize <= ntimes; i += chunksize) {
-            chunks.emplace_back(i, i + chunksize);
-        }
-        if (auto i = chunks.back().second; i < ntimes) {
-            chunks.back().second = ntimes;
-        }
-        auto nchunks = chunks.size();
-        SPDLOG_DEBUG("chunks{}", chunks);
-
-        auto atan2 = [](double a, double b) { return std::atan2(a, b); };
-        auto norm2 = (mdl.row(5) * mdl.row(5) + mdl.row(6) * mdl.row(6)).eval();
-        auto mi = (mdl.row(9) + (fs.array() - mdl.row(0)) * mdl.row(7)).eval();
-        auto mq = (mdl.row(10) + (fs.array() - mdl.row(0)) * mdl.row(8)).eval();
-        // check accumu len
-        double iq_norm{};
-        if (meta_cal.is_set("accumlen")) {
-            iq_norm = data.meta.get_typed<int>("accumlen") /
-                      meta_cal.get_typed<int>("accumlen");
-        } else {
-            auto accumlen_def = 1 << 19; // 20200326: This is to address the
-            // repeated data on taco. This 2^19 is for sample freq of 488 Hz.
-            SPDLOG_WARN("found no accumlen in fitreport, use default {}",
-                        accumlen_def);
-            iq_norm = data.meta.get_typed<int>("accumlen") / accumlen_def;
-        }
-        // 20200326: we need to check the obsnum, and make sure the old, scaled
-        // data does not get scaled again. This applies to obsnum <=10899 and
-        // master != repeat (3)
-        if ((data.meta.get_typed<int>("obsid") <= 10899) &&
-            (data.meta.get_typed<int>("master") != 3)) {
-            iq_norm = 1.;
-            SPDLOG_WARN("force iq_norm={} for legacy data", iq_norm);
-        }
-        SPDLOG_INFO("iq_norm={}", iq_norm);
-
-        tula::logging::progressbar pb0(
-            [](const auto &msg) { SPDLOG_INFO("{}", msg); }, 60, "calc x ");
-        grppi::map(ex, chunks, chunks, [&](auto chunk) {
-            auto [i0, i1] = chunk;
-            auto block = [i0 = i0, i1 = i1, &ntones](auto &&m) {
-                return std::forward<decltype(m)>(m).array().block(
-                    i0, 0, i1 - i0, ntones);
-            };
-            auto rblock = [&block](auto &&m) {
-                return block(std::forward<decltype(m)>(m)).rowwise();
-            };
-
-            // detrend s21
-            auto is1 = (rblock(data.is() / iq_norm) - mi).eval();
-            auto qs1 = (rblock(data.qs() / iq_norm) - mq).eval();
-            // deroated iqs
-            auto is0 = block(its);
-            auto qs0 = block(qts);
-            is0 = (is1.rowwise() * mdl.row(5) + qs1.rowwise() * mdl.row(6))
-                      .rowwise() /
-                  norm2;
-            qs0 = (qs1.rowwise() * mdl.row(5) - is1.rowwise() * mdl.row(6))
-                      .rowwise() /
-                  norm2;
-            // compute x
-            auto denom =
-                ((is0 * is0 + qs0 * qs0).rowwise() * mdl.row(2) * 2.).eval();
-            block(xs) = (is0.rowwise() * mdl.row(4) - qs0).cwiseQuotient(denom);
-            block(rs) = (qs0.rowwise() * mdl.row(4) + is0).cwiseQuotient(denom);
-            if (extra_output) {
-                // raw phase angle
-                block(phs) =
-                    block(data.qs()).binaryExpr(block(data.is()), atan2);
-            }
-            pb0.count(nchunks, nchunks / 10);
-            return chunk;
-        });
-    }
-    // calculate psd
-
-    if (extra_output) {
-        tula::logging::scoped_timeit t0{"calc psd"};
-        fxx = ::internal::fftfs(npts, nfs, df);
-        ipxx.resize(nfs, ntones);
-        qpxx.resize(nfs, ntones);
-        phpxx.resize(nfs, ntones);
-        xpxx.resize(nfs, ntones);
-        rpxx.resize(nfs, ntones);
-
-        // make chunks
-        auto chunks = tula::alg::indexchunks(0l, ntones, 32l, 0l);
-        auto nchunks = chunks.size();
-        SPDLOG_DEBUG("chunks{}", chunks);
-
-        tula::logging::progressbar pb0(
-            [](const auto &msg) { SPDLOG_INFO("{}", msg); }, 60, "calc psd ");
-        grppi::map(ex, chunks, chunks, [&](auto chunk) {
-            auto [i0, i1] = chunk;
-            for (auto c = i0; c < i1; ++c) {
-                ::internal::welch(data.is().col(c), ipxx.col(c), fsmp, nfft);
-                ::internal::welch(data.qs().col(c), qpxx.col(c), fsmp, nfft);
-                ::internal::welch(phs.col(c), phpxx.col(c), fsmp, nfft);
-                ::internal::welch(xs.col(c), xpxx.col(c), fsmp, nfft);
-                ::internal::welch(rs.col(c), rpxx.col(c), fsmp, nfft);
-            }
-            pb0.count(nchunks, nchunks / 10);
-            return chunk;
-        });
+        cal = io::read_calibration_ecsv(options.get_str("fitreportfile"),
+                                        order == "input" ? std::span<const kr::Index>{channels}
+                                                         : std::span<const kr::Index>{});
     } else {
-        // release its and iqs
-        its.resize(0, 0);
-        qts.resize(0, 0);
+        cal.channels = channels;
+        cal.source = "input-header";
+        const auto &axis = data.wcs.tone_axis;
+        const auto &names = axis.row_labels.labels();
+        auto row = [&](std::string_view name) {
+            auto it = std::find(names.begin(), names.end(), name);
+            if (it == names.end() || std::count(names.begin(), names.end(), name) != 1) {
+                throw kr::Error(kr::ErrorCode::calibration,
+                                "missing or duplicate calibration field: " + std::string(name));
+            }
+            return axis.data.row(std::distance(names.begin(), it));
+        };
+        if (axis.data.cols() != ntones ||
+            axis.data.rows() != static_cast<Eigen::Index>(names.size())) {
+            throw kr::Error(kr::ErrorCode::shape, "tone axis does not match input channels");
+        }
+        cal.f_in_hz = row("f_in").transpose();
+        if (std::find(names.begin(), names.end(), "f_out") != names.end())
+            cal.f_out_hz = row("f_out").transpose();
+        if (std::find(names.begin(), names.end(), "flag") != names.end()) {
+            for (Eigen::Index c = 0; c < ntones; ++c) {
+                const auto value = row("flag")(c);
+                if (!std::isfinite(value) || value < 0 || std::trunc(value) != value ||
+                    value > std::numeric_limits<std::uint32_t>::max())
+                    throw kr::Error(kr::ErrorCode::calibration, "invalid header fit flag");
+                cal.fit_flags.push_back(static_cast<std::uint32_t>(value));
+            }
+        }
+        cal.parameters.resize(ntones, 11);
+        for (std::size_t p = 0; p < 11; ++p) {
+            cal.parameters.col(p) = row(kr::S21WithGainLinTrend::parameter_names[p]).transpose();
+        }
     }
-    // SPDLOG_INFO("its{:r10c10} qts{:r10c10} phs{:r10c10}", its, qts, phs);
-    // SPDLOG_INFO("xs{:r10c10} rs{:r10c10}", xs, rs);
-
-    /*
-    {
-        logging::progressbar pb0(
-            [](const auto &msg) { SPDLOG_INFO("{}", msg); }, 60, "solving ");
-        grppi::map(ex, toneindices, toneindices, [&](auto c) {
-            pb0.count(ntones, ntones / 10);
-            // raw phase angle
-            phs.col(c) = data.qs().col(c).binaryExpr(data.is().col(c), atan2);
-            // detrend s21
-            assert(fs(c) == mdl(0, c));
-            auto is1 = (data.is().col(c).array() - mdl(9, c) -
-                        mdl(7, c) * (fs(c) - mdl(0, c)));
-            auto qs1 = (data.qs().col(c).array() - mdl(10, c) -
-                        mdl(8, c) * (fs(c) - mdl(0, c)));
-            // divide norm out
-            auto norm2 = mdl(5, c) * mdl(5, c) + mdl(6, c) * mdl(6, c);
-            // deroated iqs
-            its.col(c) = (is1 * mdl(5, c) + qs1 * mdl(6, c)) / norm2;
-            qts.col(c) = (qs1 * mdl(5, c) - is1 * mdl(6, c)) / norm2;
-            auto is0 = its.col(c).array();
-            auto qs0 = qts.col(c).array();
-            // compute x
-            auto denom = (2. * mdl(2, c) * (is0 * is0 + qs0 * qs0)).eval();
-            xs.col(c) = (mdl(4, c) * is0 - qs0).cwiseQuotient(denom);
-            rs.col(c) = (mdl(4, c) * qs0 + is0).cwiseQuotient(denom);
-            ::internal::welch(data.is().col(c), ipxx.col(c), fsmp, nfft);
-            ::internal::welch(data.qs().col(c), qpxx.col(c), fsmp, nfft);
-            ::internal::welch(phs.col(c), phpxx.col(c), fsmp, nfft);
-            ::internal::welch(xs.col(c), xpxx.col(c), fsmp, nfft);
-            ::internal::welch(rs.col(c), rpxx.col(c), fsmp, nfft);
+    if (options.has("calibration_accumlen")) {
+        double value = number(options, "calibration_accumlen");
+        if (cal.accumlen && *cal.accumlen != value) {
+            throw kr::Error(kr::ErrorCode::normalization,
+                            "conflicting calibration accumulation lengths");
+        }
+        cal.accumlen = value;
+    }
+    auto prepared = kr::prepare_calibration(cal, channels);
+    double norm;
+    if (options.has("normalization")) {
+        norm = number(options, "normalization");
+    } else {
+        if (!cal.accumlen) {
+            throw kr::Error(kr::ErrorCode::normalization,
+                            "supply calibration_accumlen or explicit normalization");
+        }
+        norm = kr::iq_normalization(number(data.meta, "accumlen"), *cal.accumlen);
+    }
+    if (data.qs().rows() != ntimes || data.qs().cols() != ntones || !std::isfinite(norm) ||
+        norm <= 0) {
+        throw kr::Error(kr::ErrorCode::input, "invalid I/Q shape or normalization");
+    }
+    auto ex = tula::grppi_utils::dyn_ex(options.has("exmode") ? options.get_str("exmode") : "seq");
+    TimeStreamSolverResult result(data);
+    result.calibration = prepared.calibration();
+    result.calibration_flags = prepared.flags();
+    result.extra_output = options.has("extra_output") && options.get_typed<bool>("extra_output");
+    result.data_out.xs.data.resize(ntimes, ntones);
+    result.data_out.rs.data.resize(ntimes, ntones);
+    result.flags.resize(ntimes, ntones);
+    result.fs = prepared.calibration().f_in_hz;
+    if (result.extra_output) {
+        result.its.resize(ntimes, ntones);
+        result.qts.resize(ntimes, ntones);
+        result.phs.resize(ntimes, ntones);
+    }
+    std::vector<Eigen::Index> chunks;
+    for (Eigen::Index s = 0; s < ntimes; s += std::min(Eigen::Index{4880}, ntimes - s)) {
+        chunks.push_back(s);
+    }
+    std::vector<std::exception_ptr> errors(chunks.size());
+    std::vector<std::size_t> jobs(chunks.size()), done(chunks.size());
+    std::iota(jobs.begin(), jobs.end(), 0);
+    grppi::map(ex, jobs, done, [&](std::size_t job) {
+        try {
+            auto start = chunks[job], count = std::min(Eigen::Index{4880}, ntimes - start);
+            kr::SolveWorkspace w;
+            kr::solve_into(data.is().middleRows(start, count), data.qs().middleRows(start, count),
+                           prepared, norm, result.data_out.xs.data.middleRows(start, count),
+                           result.data_out.rs.data.middleRows(start, count),
+                           result.flags.middleRows(start, count), w);
+            if (result.extra_output) {
+                result.its.middleRows(start, count) = w.u;
+                result.qts.middleRows(start, count) = w.v;
+                result.phs.middleRows(start, count) =
+                    data.qs()
+                        .middleRows(start, count)
+                        .binaryExpr(data.is().middleRows(start, count),
+                                    [](double q, double i) { return std::atan2(q, i); });
+            }
+        } catch (...) {
+            errors[job] = std::current_exception();
+        }
+        return job;
+    });
+    for (auto error : errors) {
+        if (error) {
+            std::rethrow_exception(error);
+        }
+    }
+    if (result.extra_output && ntimes > 0 && ntones > 0) {
+        const auto fsmp = number(data.meta, "fsmp");
+        const Eigen::Index nfft = std::min(Eigen::Index{2048}, ntimes) / 2 * 2;
+        if (nfft < 2 || !std::isfinite(fsmp) || fsmp <= 0) {
+            throw kr::Error(
+                kr::ErrorCode::input,
+                "PSD requires at least two samples and positive finite sample frequency");
+        }
+        auto [npts, nfs, df] = ::internal::fftstat(nfft, fsmp);
+        result.psd_fbins = ::internal::fftfs(npts, nfs, df);
+        for (auto *m :
+             {&result.is_psd, &result.qs_psd, &result.phs_psd, &result.xs_psd, &result.rs_psd}) {
+            m->resize(nfs, ntones);
+        }
+        std::vector<Eigen::Index> tones(ntones), completed(ntones);
+        std::iota(tones.begin(), tones.end(), 0);
+        std::vector<std::exception_ptr> psd_errors(ntones);
+        grppi::map(ex, tones, completed, [&](Eigen::Index c) {
+            try {
+                ::internal::welch(data.is().col(c), result.is_psd.col(c), fsmp, nfft);
+                ::internal::welch(data.qs().col(c), result.qs_psd.col(c), fsmp, nfft);
+                ::internal::welch(result.phs.col(c), result.phs_psd.col(c), fsmp, nfft);
+                ::internal::welch(result.data_out.xs().col(c), result.xs_psd.col(c), fsmp, nfft);
+                ::internal::welch(result.data_out.rs().col(c), result.rs_psd.col(c), fsmp, nfft);
+            } catch (...) {
+                psd_errors[c] = std::current_exception();
+            }
             return c;
         });
+        for (auto error : psd_errors) {
+            if (error) {
+                std::rethrow_exception(error);
+            }
+        }
     }
-    */
-    // SPDLOG_INFO("its{:r10c10} qts{:r10c10} phs{:r10c10}", its, qts, phs);
-    // SPDLOG_INFO("xs{:r10c10} rs{:r10c10}", xs, rs);
-
-    Config meta{data.meta};
-    meta.set("modelspec", std::string(tula::enum_utils::name(modelspec)));
-    meta.set("kind", std::string(tula::enum_utils::name(
-                         KidsDataKind::SolvedTimeStream)));
-    // KidsData<KidsDataKind::SolvedTimeStream> result;
-    TimeStreamSolverResult result(data);
-    {
-        tula::logging::scoped_timeit t0{"populate result"};
-        result.data_out.meta = std::move(meta);
-        result.data_out.xs.data = std::move(xs);
-        result.data_out.rs.data = std::move(rs);
-        result.extra_output = extra_output;
-        result.its = std::move(its);
-        result.qts = std::move(qts);
-        result.phs = std::move(phs);
-        result.fs = std::move(fs);
-        result.psd_fbins = std::move(fxx);
-        result.is_psd = std::move(ipxx);
-        result.qs_psd = std::move(qpxx);
-        result.phs_psd = std::move(phpxx);
-        result.xs_psd = std::move(xpxx);
-        result.rs_psd = std::move(rpxx);
-    }
+    result.data_out.meta = data.meta;
+    result.data_out.meta.set("modelspec", std::string("S21WithGainLinTrend"));
+    result.data_out.meta.set("kind", std::string("SolvedTimeStream"));
+    result.data_out.meta.set("calibration_source", cal.source);
+    result.data_out.meta.set("iq_normalization", norm);
+    result.data_out.wcs = data.wcs;
     return result;
-    /*
-    return TimeStreamSolverResult{std::move(data),
-                                  std::move(result),
-                                  extra_output,
-                                  std::move(its),
-                                  std::move(qts),
-                                  std::move(phs),
-                                  std::move(fs),
-                                  std::move(fxx),
-                                  std::move(ipxx),
-                                  std::move(qpxx),
-                                  std::move(phpxx),
-                                  std::move(xpxx),
-                                  std::move(rpxx)};
-    */
 }
+} // namespace kids

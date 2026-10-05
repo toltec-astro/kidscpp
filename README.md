@@ -1,8 +1,36 @@
 # Kidscpp 3.1
 
-Kidscpp is the TolTEC KIDs timestream-processing library. The
-`v3.x_spack` branch is an ordinary CMake package with an owned decentralized
+Kidscpp is the TolTEC KIDs sweep-preparation and timestream-solving library
+and standalone tool. The
+`v3.x` branch is an ordinary CMake package with an owned decentralized
 Spack recipe.
+
+The Spack work has been merged from `v3.x_spack`. See the
+[modernization proposal](design/modernization.md) for the standalone CLI and
+library design, YAML/ECSV/NetCDF ingestion, typed sweep and timestream APIs,
+dependency audit, and performance validation plan. The
+[GrPPI assessment](design/grppi-assessment.md) covers parallel-pattern retention
+and replacement criteria.
+The [real-data timestream benchmark](design/benchmarks/timestream/README.md)
+compares xarray, NumPy, Python calling Eigen, and standalone Eigen, separating
+process startup, recurring ingestion, and resident kernel time.
+The [sweep preparation benchmark](design/benchmarks/sweep_prepare/README.md)
+measures the actual Python `SweepReducer`, an equivalent native preparation
+prototype, and bursts of 13 independent file jobs.
+The [cross-language behavior specification](design/cross-language-conformance.md)
+is the normative Python matching reference for indexing, axis identity, rolling
+completion, the 90% heuristic, packet loss and paired frequency/I/Q reduction.
+It includes shared [acquisition fixtures](tests/conformance/acquisition-v1.yaml)
+and [sweep/solve fixtures](tests/conformance/v1.yaml), checked by the native
+conformance tests. Independent NumPy/Eigen implementations need no native Tolteca
+extension; the cross-repository superbuild comparison remains separate work.
+
+The [native implementation and Python handoff](design/native-implementation.md)
+describes the implemented API, CLI/YAML schema, ECSV/NetCDF profiles, migration
+requirements and conformance fixtures. Python matching is separate work. The native axis tables follow the Python mapper
+schema, use Eigen::Index and contiguous Eigen columns, and are embedded in NetCDF
+with optional Tula-compatible ECSV exports. `--log-level` controls Tula diagnostics
+on stderr.
 
 ## Ownership boundary
 
@@ -10,12 +38,20 @@ Kidscpp owns:
 
 - raw TolTEC NetCDF metadata inspection;
 - file-slice to `KidsData<RawTimeStream>` conversion;
-- timestream solver/model behavior; and
-- the `kids::kids` installed CMake target.
+- sweep indexing, probe/bin plans and Eigen mean/stddev reduction;
+- explicit calibration preparation and timestream inverse solving;
+- standalone `kidscpp solve`, `sweep` and `run` commands; and
+- installed `kids::reduction`, `kids::io`, `kids::workflow` and `kids::kids` targets.
 
 Citlali selects observation files and sample slices, then calls the Kidscpp
-reader and solver APIs. Citlali does not duplicate the NetCDF adapter. The old
-multipurpose Kidscpp CLI and sweep fitter are not part of this focused library.
+reader and solver APIs. The new numerical core contains no file discovery or
+workflow configuration. Existing CRTP/model/data-kind interfaces remain; whether
+to restore the nonlinear C++ fitter or place fitting in Python remains open.
+
+**Caller migration is required:** directory-based calibration discovery and
+silent fallback have been removed. Supply an exact ECSV file or header model,
+explicit channel alignment, and normalization metadata or a divisor. Citlali
+and Tolteca caller changes are outside this Kidscpp-only implementation.
 
 ## Use
 
@@ -27,6 +63,51 @@ target_link_libraries(my_target PRIVATE kids::kids)
 Its exported config discovers Tula and propagates the complete installed target
 closure.
 
+To use only the numerical core, without discovering Tula or NetCDF:
+
+```cmake
+find_package(kidscpp CONFIG REQUIRED COMPONENTS reduction)
+target_link_libraries(my_target PRIVATE kids::reduction)
+```
+
+```console
+kidscpp solve timestream.nc -o solved.nc --calibration-accumlen 524288
+kidscpp sweep tune.nc -o reduced.nc --block-output blocks.ecsv \
+  --chan-output chans.ecsv --probe-output probes.ecsv
+kidscpp status tune.nc
+kidscpp sweep tune.nc -o rolling.nc --rolling
+kidscpp run job.yaml
+```
+
+The first example explicitly declares the calibration accumulation length;
+choose the value appropriate to the supplied model. The CLI requires CLI11
+>=2.4 at build time (`KIDS_BUILD_CLI=OFF` disables it). Dependencies remain
+package managed, with no vendoring or configure-time downloads.
+
+Acquisition defaults preserve every input tone in its original order, including
+failed fits. Source fit flags and calibration-status flags are retained; an
+unusable inverse produces flagged NaN in that channel, without dropping it or
+aborting the other channels. By default, `sweep` uses the acquisition subprocess
+contract: the caller confirms that the last acquired block has finished.
+With `--rolling`, the unconfirmed tail remains ongoing and the latest completed
+sweep is selected. `--completed-through N` supplies an exclusive block boundary
+confirmed by the caller. Nominal sample counts are a separate coverage diagnostic.
+The useful 90% received/expected-sample heuristic is reported as `likely_complete`
+for each sweep. `--accept-sweep-heuristic` allows it to select a rolling tail,
+explicitly labelled as inferred completion; `--sweep-completion-fraction` changes
+the default 0.9 threshold. Packet checks detect gaps within LO dwells, with uint32
+rollover handling, and distinguish duplicates/backward counters. Deliberate pauses
+between dwells do not count as packet loss. Reduced products retain these checks
+in their `acquisition_status` YAML attribute. Reduction uses actual received
+LO/I/Q pairs and counts, including short or missing dwells, without manufacturing
+missing frequency points or shifting later I/Q onto nominal sample positions.
+Use `--all-blocks` or explicit `--blocks` for diagnostic selection, including
+ongoing sweeps. `status` emits YAML with the completed/ongoing blocks and probes;
+it assumes a rolling snapshot unless given `--last-block-complete` or a completion
+boundary. Preallocated tone/model slots do not count as acquired blocks.
+See the implementation notes for the current writer's live-read limitations.
+The CLI currently prepares sweeps but does not yet fit/write acquisition `tune.txt`.
+
 `spack_repo/develop.yaml` declares the local `kidscpp` development spec and
 source path. Deployment environments compose this repository-owned metadata
 with the equivalent declarations from TulaCMake, Tula, and Citlali.
@@ -34,6 +115,7 @@ with the equivalent declarations from TulaCMake, Tula, and Citlali.
 The Spack `+openmp` variant (enabled by default) selects the matching Tula
 performance closure. `kidscpp~openmp` preserves the same Kidscpp APIs while
 building its transitive Tula/GrPPI layer without an OpenMP runtime.
+`+cli` builds the standalone command and declares CLI11 as a build dependency.
 
 ## Development and tests
 
@@ -47,9 +129,11 @@ spack -e "$TOLTECA_CPP_ENV" install --test=root --overwrite kidscpp
 ```
 
 Select `development/linux-gcc14` or `development/linux-llvm20` in
-`location.yaml`; both use C++23. The complete development suite has seven tests covering
-metadata and slice ingestion, invalid stride and observation-type behavior,
-PSD construction, and the timestream solver. When the exact sibling
+`location.yaml`; both use C++23. The complete development suite has 40 tests covering
+indexing, reduction, calibration, flags, metadata and slice ingestion, ECSV,
+YAML/CLI, growing-file lifecycle status, distributed packet loss, GrPPI execution,
+product serialization, legacy solver migration,
+PSD construction and independent conformance fixtures. When the exact sibling
 `tolteca_test_data` fixture exists, configuration enables the real reader
 case. Source-release builds retain generated NetCDF coverage without reporting
 the unavailable large-data case as a skipped success.
