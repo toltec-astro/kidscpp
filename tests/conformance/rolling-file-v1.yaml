@@ -1,0 +1,96 @@
+# Hand-specified status expectations for staged copies of reference tune 131289.
+# The file has 177 dwells of 10 samples per sweep and 633 tones. Only time is
+# unlimited. The two reserved tone/model slots are not evidence of acquisition.
+contract: kids.reduction/1
+profile: rolling-file/1
+spec_revision: 2026-10-06
+source: toltec0_131289_000_0001_2025_03_19_12_24_21_tune.nc
+# Row 1749 is a dwell-end loss: coverage sees the short dwell, but packet
+# continuity cannot distinguish it from the intentional inter-dwell pause.
+missing_source_rows: [4, 24, 1749, 1774]
+stages:
+  - id: empty_reserved_headers
+    source_end: 0
+    populated_slots: 0
+    samples: 0
+    block_ends: []
+    probes: 0
+    missing_packets: 0
+    likely_complete: []
+    policies:
+      - input: {}
+        sources: []
+        last_complete_block: null
+        ongoing_block: null
+  - id: first_dwell_in_progress
+    source_end: 9
+    populated_slots: 1
+    samples: 8
+    block_ends: [8]
+    probes: 1
+    missing_packets: 1
+    likely_complete: [false]
+    policies:
+      - input: {}
+        sources: [unconfirmed]
+        last_complete_block: null
+        ongoing_block: 0
+  - id: first_sweep_finished_with_losses
+    source_end: 1770
+    populated_slots: 1
+    samples: 1767
+    block_ends: [1767]
+    probes: 177
+    missing_packets: 2
+    likely_complete: [true]
+    policies:
+      - input: {}
+        sources: [unconfirmed]
+        last_complete_block: null
+        ongoing_block: 0
+      - input: {accept_sweep_heuristic: true}
+        sources: [sample_coverage_heuristic]
+        last_complete_block: 0
+        ongoing_block: null
+      - input: {completed_through: 1767}
+        sources: [caller]
+        last_complete_block: 0
+        ongoing_block: null
+  - id: second_sweep_in_progress
+    source_end: 1777
+    populated_slots: 2
+    samples: 1773
+    block_ends: [1767, 1773]
+    probes: 178
+    missing_packets: 3
+    likely_complete: [true, false]
+    policies:
+      - input: {}
+        sources: [next_block, unconfirmed]
+        last_complete_block: 0
+        ongoing_block: 1
+      - input: {completed_through: 1767}
+        sources: [caller, unconfirmed]
+        last_complete_block: 0
+        ongoing_block: 1
+  - id: second_sweep_finished_with_losses
+    source_end: 3540
+    populated_slots: 2
+    samples: 3536
+    block_ends: [1767, 3536]
+    probes: 354
+    missing_packets: 3
+    likely_complete: [true, true]
+    policies:
+      - input: {}
+        sources: [next_block, unconfirmed]
+        last_complete_block: 0
+        ongoing_block: 1
+      - input: {accept_sweep_heuristic: true}
+        sources: [next_block, sample_coverage_heuristic]
+        last_complete_block: 1
+        ongoing_block: null
+      - input: {last_block_complete: true}
+        sources: [caller, caller]
+        last_complete_block: 1
+        ongoing_block: null

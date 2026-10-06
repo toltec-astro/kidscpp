@@ -9,4 +9,38 @@ target_include_directories(tlaloc_tune_reader PRIVATE "${TLALOC_SOURCE}/src")
 target_compile_features(tlaloc_tune_reader PRIVATE cxx_std_23)
 target_link_libraries(tlaloc_tune_reader PRIVATE tula::ecsv)
 enable_testing()
-add_test(NAME tlaloc_tune_reader COMMAND tlaloc_tune_reader "${TUNE_REPORT}")
+if(TUNE_REPORT)
+    add_test(NAME tlaloc_tune_reader COMMAND tlaloc_tune_reader "${TUNE_REPORT}")
+endif()
+
+option(KIDS_TEST_TLALOC_ROUNDTRIP "Build the non-hardware acquisition round-trip gate" OFF)
+if(KIDS_TEST_TLALOC_ROUNDTRIP)
+    find_package(tula CONFIG REQUIRED COMPONENTS ecsv netcdf)
+    find_package(netCDF CONFIG REQUIRED)
+    if(netCDF_HAS_HDF5 AND NOT TARGET hdf5::hdf5_hl)
+        find_package(HDF5 REQUIRED COMPONENTS C HL)
+    endif()
+    add_executable(tlaloc_model_roundtrip model_roundtrip.cpp)
+    target_include_directories(tlaloc_model_roundtrip PRIVATE "${TLALOC_SOURCE}/src")
+    target_compile_features(tlaloc_model_roundtrip PRIVATE cxx_std_23)
+    target_link_libraries(tlaloc_model_roundtrip PRIVATE tula::ecsv tula::netcdf netCDF::netcdf)
+    set(KIDSCPP_PYTHON "" CACHE FILEPATH "Python with installed Kidscpp, NumPy, Astropy and netCDF4")
+    set(KIDSCPP_PACKAGE_ROOT "" CACHE PATH "Installed Kidscpp site-packages")
+    set(KIDSCPP_CLI "" CACHE FILEPATH "Installed Kidscpp CLI")
+    set(TOLTECA_TEST_DATA_ROOT "" CACHE PATH "Reference-data checkout")
+    if(KIDSCPP_PYTHON)
+        foreach(required KIDSCPP_PACKAGE_ROOT KIDSCPP_CLI TOLTECA_TEST_DATA_ROOT)
+            if(NOT ${required})
+                message(FATAL_ERROR "Set ${required} to run the acquisition gate")
+            endif()
+        endforeach()
+        add_test(NAME tlaloc_tune_cycle
+            COMMAND "${CMAKE_COMMAND}" -E env "PYTHONPATH=${KIDSCPP_PACKAGE_ROOT}"
+                "${KIDSCPP_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/roundtrip.py"
+                --data-root "${TOLTECA_TEST_DATA_ROOT}"
+                --kidscpp-cli "${KIDSCPP_CLI}"
+                --tlaloc-source "${TLALOC_SOURCE}"
+                --bridge "$<TARGET_FILE:tlaloc_model_roundtrip>"
+                --report "${CMAKE_CURRENT_BINARY_DIR}/acquisition-validation.json")
+    endif()
+endif()

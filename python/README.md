@@ -135,7 +135,8 @@ with ToltecReader("tune.nc") as reader:
     window = kr.SampleRange(int(index.block_table.sample_start[block]),
                             int(index.block_table.sample_end[block]))
     samples = reader.read(window)
-    sweep = reduce(samples.i, samples.q, index, reader.info.channels, reader.tone_hz(),
+    tones = index.chan_axis.f_tone.reshape(len(index.block_table), -1)
+    sweep = reduce(samples.i, samples.q, index, reader.info.channels, tones,
                             reader.info.lo_center_hz, sample_window=window)
 fitted = SweepFitter(execution=Execution("seq", 1))(sweep)
 print(fitted.model_params.model.name, fitted.model_params.fit_flags)
@@ -146,7 +147,9 @@ explicit completion evidence or opt into the documented coverage heuristic.
 Full channel tables describe the input layout: pass all `reader.info.channels`
 to the step, and use `SweepReduceConfig.channels` to select output channels.
 The numerical input still has the full layout; the selected sample window may
-omit other blocks. Preserve caller channel order and all flagged rows.
+omit other blocks. Use the acquired channel-axis rows to form `tones`: the raw
+`reader.tone_hz()` array also includes reserved header slots. Preserve caller
+channel order and all flagged rows.
 
 Model parameter names, units and count are carried by `ModelSchema`; the Python
 adapter does not invent fitted-parameter columns. Unknown schemas can be stored
@@ -174,7 +177,9 @@ The tests have three distinct meanings:
    available LO reset detection and dwell reduction, then all axis columns,
    units and both sweep blocks from the real 131289 tune. Reversed channel
    selection, short/revisited dwells, uncertainty and nonfinite values are
-   included. C++ results are not fed back as expected Python answers.
+   included. Staged acquisition files also compare both implementations from an
+   empty file through two sweeps with missing records, with unwritten or filled
+   spare headers. C++ results are not fed back as expected Python answers.
 3. The same installed-consumer gate checks native fitting and header solving
    against the installed CLI, including ECSV schema/flags/order and GrPPI thread
    agreement. These are adapter checks, not independent Python algorithm parity.

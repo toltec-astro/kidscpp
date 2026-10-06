@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.25)
+project(kidscpp_acquisition_benchmark LANGUAGES CXX)
+find_package(kidscpp CONFIG REQUIRED COMPONENTS workflow)
+add_executable(kids_acquisition_profile main.cpp)
+target_link_libraries(kids_acquisition_profile PRIVATE kids::workflow)

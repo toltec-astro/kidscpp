@@ -6,8 +6,9 @@ Updated October 6, 2026 for the implemented API refactor on `v3.x`, based on
 [editable slides](kidscpp-native-reduction.md),
 [offline HTML](kidscpp-native-reduction.html), and [PDF](kidscpp-native-reduction.pdf).
 The earlier review is a dated audit; the current slides and implementation guide
-show the resulting API. Production code, optional bindings, tests and these
-artifacts are working-tree changes, not a new committed release.
+show the resulting API. The API refactor is committed as `fd4c558`; the acquisition follow-up adds
+validation and evidence. These development checkpoints are not a released
+package version.
 
 ## Authoritative vocabulary and ownership
 
@@ -143,7 +144,7 @@ separately describe data flow, containment and target dependencies.
 | --- | --- |
 | Native Release build / sequential CTest | 59/59 passed |
 | Python-enabled Release build / sequential CTest | 60/60 passed, including the binding-contract suite |
-| Installed cross-workspace Python parity gate | 13/13 passed |
+| Installed cross-workspace Python parity gate | 15/15 passed, including staged acquisition files |
 | Installed C++ consumers | Reduction-only, fitting, legacy, legacy-model and Tlaloc consumers passed |
 | Isolated Eigen 5 numerical-core build | 12/12 passed; the full dependency stack still uses Eigen 3.4 |
 | Runnable slide examples | Both C++ examples and CLI/YAML examples passed against reference data |
@@ -155,7 +156,11 @@ columns and units; both reference sweep blocks and reordered channels. Native
 threaded/sequential fit and header-solve results are compared with the native
 CLI, and bound DataProdOutput writes ECSV/NetCDF products. These last checks are
 interface equivalence, not independent Python science implementations.
-Nondeterministic `fit_seconds` is excluded from fitted-table equality.
+Nondeterministic `fit_seconds` is excluded from fitted-table equality. The
+[acquisition follow-up](acquisition-validation.md) adds five incremental file
+states with both unwritten and prepopulated spare slots, plus a compiled Tlaloc
+model round trip. Both cross-repository CTest entries and Tlaloc's four existing
+non-hardware tests pass.
 
 The unchanged scientific contract is tested with frozen fixtures and native
 coverage/packet/selection tests. CLI tests also cover the old/new model-parameter
@@ -174,6 +179,9 @@ python3 kidscpp/design/probes/kidscpp_slide_examples.py
 # See python/README.md for the installed-package parity command and scope.
 ```
 
+The API refactor was committed as `fd4c558`; the acquisition follow-up adds tests
+and evidence without changing the scientific kernels.
+
 ## Performance and unchanged scientific output
 
 The [API-refactor comparison](benchmarks/api-refactor/README.md) alternates the
@@ -190,6 +198,11 @@ measurements do not establish cold-start, thirteen-distinct-ROACH, or acquisitio
 throughput. No runtime replacement was benchmarked. Older V1/V3 measurements
 remain in [the fitting benchmark](benchmarks/fitting/2026-10-05-v1-parity.json)
 and should not be conflated with this before/after API comparison.
+
+The later [13-process acquisition benchmark](benchmarks/acquisition-13/README.md)
+measures the actual CLI separately from a stage-instrumented installed-core
+consumer. Its input manifest and limits are explicit; it is not a complete
+13-ROACH observation.
 
 ## Presentation build and validation
 

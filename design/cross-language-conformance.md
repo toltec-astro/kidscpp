@@ -603,3 +603,35 @@ inference and raw-file layout constraints. Matching tests should include an
 unknown three-parameter model with compound units, shuffled gainlintrend columns,
 unsupported versions, and malformed descriptor/column pairs. Fit row identity,
 flags and handoff rules are unchanged.
+
+## Incremental-file conformance gate (2026-10-06)
+
+`tests/conformance/rolling-file-v1.yaml` supplies hand-written expectations for
+five snapshots of reference tune 131289, with selected records deliberately
+absent. `tests/python_parity/test_rolling.py` appends those records to a classic
+NetCDF file and refreshes the native reader. It runs the sequence twice: with
+unwritten spare header slots and with both slots prepopulated, as the current
+Tlaloc writer does at file creation. Slot contents and capacity never establish
+that a block exists or has completed.
+
+At each snapshot, the independent Python `BlockIdentify` and native step must
+agree on every block/probe/channel column and unit. Identification must leave
+Python detector arrays lazy. Both sweep reducers must preserve received
+frequency/I/Q pairing and uncertainty with missing records. Previously returned
+native snapshots retain their old extents after refresh.
+
+The fixture also checks native packet counts, completion provenance, the coverage
+heuristic and explicit caller confirmation. A dropped last record of a dwell
+shortens coverage, but is not counted as an observed within-probe packet gap:
+there is no subsequent packet at that LO to distinguish the loss from the
+intentional recording pause. Python currently has no corresponding completion
+or packet-status API. These status assertions are native conformance checks,
+not a claim of completed cross-language parity for those fields.
+
+For array reduction, reshape the **identified channel-axis** `f_tone` column
+into `(acquired block, channel)`. `ToltecReader.tone_hz()` exposes raw header
+capacity, which can exceed the acquired block count. The numerical operation
+requires the acquired layout and rejects surplus reserved rows.
+
+See [acquisition validation](acquisition-validation.md) for the Tlaloc round-trip
+gate, remaining Python work and execution commands.
