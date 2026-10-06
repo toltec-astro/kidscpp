@@ -149,6 +149,10 @@ option(
     "Build and run Kidscpp behavior tests"
     "${PROJECT_IS_TOP_LEVEL}"
 )
+option(KIDS_BUILD_PYTHON "Build optional Python interfaces to the native libraries" OFF)
+if(KIDS_BUILD_PYTHON)
+    add_subdirectory(python)
+endif()
 if(KIDS_BUILD_TESTS)
     set(
         TOLTECA_TEST_DATA_ROOT

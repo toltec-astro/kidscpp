@@ -1,0 +1,196 @@
+# Optional Python interface
+
+Kidscpp can install a `kidscpp` Python package alongside its CLI and C++
+libraries. Nanobind calls the **same compiled production functions** used by the
+CLI. This directory contains bindings and tests, not a third implementation of
+the numerical algorithms. Tolteca retains its independently installable Python
+implementation; it does not depend on this package.
+
+`KIDS_BUILD_PYTHON=OFF` is the default. The ordinary C++ build does not discover
+Python or nanobind. Importing `kidscpp` loads the Eigen reduction core; importing
+`kidscpp.io` or `kidscpp.fitting` also loads the native workflow dependencies.
+
+## Build and activate
+
+Use the existing Kidscpp CMake dependency environment and select the Python
+interpreter that will import the extension. The additional requirements are
+CPython >=3.10, development headers, nanobind >=2.12 and NumPy >=1.23. Binding
+tests also require pytest and PyYAML. Dependencies are externally managed;
+CMake does not install or download anything.
+
+From the Kidscpp repository, with those dependencies already installed:
+
+```sh
+cmake -S . -B build-python \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="<existing native dependency prefixes>" \
+  -DCMAKE_INSTALL_PREFIX="$PWD/build-python/install" \
+  -DKIDS_BUILD_PYTHON=ON -DKIDS_BUILD_TESTS=ON \
+  -DPython_EXECUTABLE="<absolute path to the consuming Python>"
+cmake --build build-python -j4
+ctest --test-dir build-python --output-on-failure
+cmake --install build-python
+```
+
+Nanobind can be installed in the selected Python environment, discovered through
+`CMAKE_PREFIX_PATH`, or selected explicitly with `nanobind_DIR`. The minimum
+supported nanobind 2.12 and nanobind 3.1 have both been tested.
+
+The package is installed under
+`<prefix>/<libdir>/python<major>.<minor>/site-packages`. Override
+`KIDS_PYTHON_INSTALL_DIR` for a different relative destination. Activate that
+directory in the **consuming environment**, for example:
+
+```sh
+export PYTHONPATH="<prefix>/lib/python3.13/site-packages${PYTHONPATH:+:$PYTHONPATH}"
+python -c 'import kidscpp; print(kidscpp.build_info())'
+```
+
+This installs no files into Tolteca's environment. A managed environment may use
+a `.pth` file or its usual module/view activation instead. The interpreter minor
+version, architecture and native library environment must match the build.
+This initial component uses the regular CPython ABI; it does not promise abi3,
+free-threaded Python, relocatable wheels, or standalone distribution of the
+native shared libraries. Nanobind is needed at build time, not runtime.
+
+Spack exposes the same component as `kidscpp+python`; its default is `~python`.
+It uses Spack's Python and platform site-packages location. Until this work is
+released and the recipe's pinned revision advances, use a Spack development
+spec pointing at this checkout. A complete `+python` Spack concretization/build
+is a separate packaging gate; the CMake builds described here are verified.
+
+## Interface and ownership
+
+| Module | Operations |
+| --- | --- |
+| `kidscpp.reduction` | Index samples; construct block/probe/channel tables; inspect completion and packet gaps; prepare/reduce sweeps; carry model schemas; prepare calibration; solve I/Q to x/r |
+| `kidscpp.io` | Context-managed TolTEC NetCDF reader, snapshot refresh, raw sample windows, header calibration and ECSV calibration ingestion |
+| `kidscpp.fitting` | Gainlintrend channel fitting and complete sweep fitting, diagnostics/flags, explicit GrPPI execution settings |
+
+`kidscpp.contract_version` is `kids.reduction/1`. `build_info()` supplies the
+native version, Git revision/state, compiler, index width and available Spack
+build provenance. Consumers should check the scientific contract and required
+operations before selecting a backend; a successful import alone is not a
+scientific compatibility check.
+
+Numerical operations borrow **CPU NumPy arrays** without hidden copies:
+
+- I/Q and tone matrices: float64, C contiguous, `(sample, channel)` or
+  `(block, channel)`. Reduced arrays use `(bin, selected channel)`.
+- LO and channel-fit inputs: contiguous float64 vectors. Packet counters:
+  contiguous uint32 vectors. Convert deliberately with `np.ascontiguousarray`.
+- Read-only inputs are supported. Inputs must remain unmodified by other
+  threads until the call returns. Numerical calls release the GIL and do not
+  retain borrowed buffers after returning.
+- Plans, tables, options and calibration records are immutable snapshots.
+  Constructors copy configuration arrays. Owned numerical outputs expose
+  read-only NumPy views that keep their C++ owner alive, even after the original
+  Python record is collected. STL vectors/maps become Python copies.
+  Table identity columns require the native Eigen index dtype (`np.intp` in
+  these builds), and tone-mask columns use uint8; floating identity columns
+  are rejected rather than silently rounded or truncated.
+- NetCDF calls through this binding keep the GIL. A reader owns one handle;
+  `close()` or context exit releases it. Read results survive close/refresh.
+  A refreshed reader needs a newly inspected index. This is not a guarantee
+  that other NetCDF bindings or an acquisition writer are synchronized.
+- Native scientific failures raise `ReductionError` (a `ValueError`) with a
+  stable `.code`: `shape`, `selection`, `frequency`, `calibration`,
+  `normalization`, or `input`. Binding dtype/layout violations raise `TypeError`.
+
+The array boundary uses explicit NumPy layout checks and an `Eigen::Map` into
+the borrowed storage. Arithmetic stays in the existing Eigen implementations.
+We avoid automatic `Eigen::Ref` stride conversions, which can hide allocations.
+
+For already resident Python data:
+
+```python
+import numpy as np
+from kidscpp import reduction as kr
+
+lo = np.array([100., 100., 101., 101.])
+i = np.array([[1., 10.], [3., 30.], [5., 50.], [7., 70.]])
+q = -i
+index = kr.index_sweep(lo, kr.IndexOptions(f_lo_center=100.))
+plan = kr.prepare_sweep(index, channels=[0, 1],
+                        grouping=kr.SweepGrouping.dwell)
+result = kr.reduce_sweep(i, q, plan, np.array([[7., 11.]]), 100.)
+assert result.i.shape == (2, 2)
+```
+
+For a tune file whose last block the caller knows has finished:
+
+```python
+from kidscpp import reduction as kr
+from kidscpp.io import ToltecReader, AcquisitionOptions
+from kidscpp.fitting import fit, Execution
+
+with ToltecReader("tune.nc") as reader:
+    snapshot = reader.inspect(AcquisitionOptions(
+        completion=kr.CompletionEvidence(last_block_complete=True)))
+    block = snapshot.status.last_complete_block
+    if block is None:
+        raise ValueError("No complete block is available")
+    index = snapshot.index
+    plan = kr.prepare_sweep(index, reader.info.channels, selected_blocks=[block])
+    window = kr.SampleRange(int(index.block_table.sample_start[block]),
+                            int(index.block_table.sample_end[block]))
+    samples = reader.read(window)
+    sweep = kr.reduce_sweep(samples.i, samples.q, plan, reader.tone_hz(),
+                            reader.info.lo_center_hz, sample_window=window)
+fitted = fit(sweep, execution=Execution("seq", 1))
+print(fitted.calibration.model.name, fitted.calibration.fit_flags)
+```
+
+Do not assert completion merely because a file exists. Rolling callers use
+explicit completion evidence or opt into the documented coverage heuristic.
+Full channel tables describe the input layout: pass all `reader.info.channels`
+to `prepare_sweep`, and use `selected_channels` to select output channels.
+The numerical input still has the full layout; the selected sample window may
+omit other blocks. Preserve caller channel order and all flagged rows.
+
+Model parameter names, units and count are carried by `ModelSchema`; the Python
+adapter does not invent fitted-parameter columns. Unknown schemas can be stored
+and inspected. Evaluation/fitting currently supports gainlintrend only.
+
+## Parity gate
+
+The tests have three distinct meanings:
+
+1. `python/tests`: invoke the bound native operations using the independent
+   acquisition/sweep/solve fixtures and archived fitting references already
+   checked by C++. Also check array conversion, ownership and errors. These
+   tests require no Tolteca installation or reference NetCDF files.
+2. `tests/python_parity`: import the independently installed Tolteca. Compare
+   available LO reset detection and dwell reduction, then all axis columns,
+   units and both sweep blocks from the real 131289 tune. Reversed channel
+   selection, short/revisited dwells, uncertainty and nonfinite values are
+   included. C++ results are not fed back as expected Python answers.
+3. The same installed-consumer gate checks native fitting and header solving
+   against the installed CLI, including ECSV schema/flags/order and GrPPI thread
+   agreement. These are adapter checks, not independent Python algorithm parity.
+
+From the C++ workspace (parent of this repository):
+
+```sh
+just kids-parity \
+  "<Python with Tolteca, pytest, PyYAML, NumPy, Astropy and netCDF4>" \
+  "<Kidscpp prefix>/lib/python3.13/site-packages" \
+  "<tolteca_test_data root>" \
+  "<Kidscpp prefix>/bin/kidscpp"
+```
+
+The gate verifies that the requested installed package was imported. Missing
+Tolteca, data or native artifacts fail; they do not turn into successful skips.
+It is separate from either package's normal installation/tests.
+
+**Remaining Python conformance work:** the current Python checkout has no
+matching isolated operations for the full rolling-status/packet contract,
+cross-dwell frequency coalescing, calibrated x/r inversion, or this fitting
+contract. Shared native fixtures cover these operations, but that does not
+establish Python parity. Extend this gate as those Python operations become
+available. Tolteca backend selection and packaging remain separate Python work;
+this change does not silently route any Tolteca calculation to C++.
+
+The [resident sweep benchmark](../design/benchmarks/python-bindings/README.md)
+measures both zero-copy float64 calls and explicit int32 conversion. It is a
+kernel/interface measurement, not an acquisition-process latency claim.

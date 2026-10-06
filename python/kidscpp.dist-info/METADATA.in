@@ -1,0 +1,6 @@
+Metadata-Version: 2.1
+Name: kidscpp
+Version: @PROJECT_VERSION@
+Summary: Optional Python interface to the Kidscpp native libraries
+Requires-Python: >=3.10
+Requires-Dist: numpy>=1.23

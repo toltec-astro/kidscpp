@@ -25,9 +25,12 @@ tune publication. It builds on ACQ-01–09; it does not replace their rules.
 3. Match the raw-file adapter rules below and the table/metadata profile in
    [native-implementation.md](native-implementation.md#eigen-indexing-and-columnar-axes).
    Cross-language agreement on final means alone is insufficient.
-4. Record gaps between implementations explicitly. The Python implementation
-   and an installed cross-repository superbuild comparison have **not** been
-   verified by this document or by the native fixture tests.
+4. Record gaps between implementations explicitly. The [optional Python
+   bindings and installed-consumer gate](../python/README.md#parity-gate) compare
+   the currently available Python reset/dwell operations and real-file axes and
+   sweeps directly with native calls. Full Python rolling-status, packet,
+   frequency-coalescing and solve conformance remains unverified; native fixture
+   success alone does not establish independent Python agreement.
 
 The C++ workflow boundary is `ToltecReader::inspect(AcquisitionOptions)`, returning
 one `IndexedAcquisition` with `index` (the tables) and `status` (their coverage,

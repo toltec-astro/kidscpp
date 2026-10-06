@@ -2,8 +2,10 @@
 
 Working-tree implementation, October 5, 2026, on `v3.x` after the Spack merge.
 This implements native sweep preparation, nonlinear fitting and timestream solving.
-See [fitting.md](fitting.md) for the current fitting contract. Python extraction
-and the cross-repository superbuild comparison remain separate work.
+See [fitting.md](fitting.md) for the current fitting contract. The optional
+[Python interface](../python/README.md) now binds these production targets and
+provides an installed-consumer gate against Tolteca. Python extraction and full
+contract coverage remain separate work; the gate documents its tested scope.
 
 For Python implementation matching, start with the normative
 [cross-language behavior specification](cross-language-conformance.md) and its

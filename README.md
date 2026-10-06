@@ -23,7 +23,10 @@ completion, the 90% heuristic, packet loss and paired frequency/I/Q reduction.
 It includes shared [acquisition fixtures](tests/conformance/acquisition-v1.yaml)
 and [sweep/solve fixtures](tests/conformance/v1.yaml), checked by the native
 conformance tests. Independent NumPy/Eigen implementations need no native Tolteca
-extension; the cross-repository superbuild comparison remains separate work.
+extension. An [optional Python interface](python/README.md) exposes the production
+C++ operations for direct tests and future optional acceleration. It includes an
+installed-consumer parity gate against the independently installed Tolteca,
+with explicit coverage and remaining conformance gaps.
 
 The [native implementation and Python handoff](design/native-implementation.md)
 describes the implemented API, CLI/YAML schema, ECSV/NetCDF profiles, migration
