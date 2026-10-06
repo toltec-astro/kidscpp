@@ -103,17 +103,16 @@ struct NcFile {
         check(nc_get_att_double(id, v, name, &result), name);
         return result;
     }
-    std::string units(int v) const {
+    std::optional<std::string> text_attribute(int v, const char *name) const {
         std::size_t n;
-        auto status = nc_inq_attlen(id, v, "units", &n);
-        if (status == NC_ENOTATT) {
-            return {};
-        }
-        check(status, "units");
+        auto status = nc_inq_attlen(id, v, name, &n);
+        if (status == NC_ENOTATT) return {};
+        check(status, name);
         std::string out(n, '\0');
-        check(nc_get_att_text(id, v, "units", out.data()), "units");
+        check(nc_get_att_text(id, v, name, out.data()), name);
         return out;
     }
+    std::string units(int v) const { return text_attribute(v, "units").value_or(""); }
     void decode(int v, std::span<double> data) const {
         if (nc_inq_att(id, v, "_Unsigned", nullptr, nullptr) == NC_NOERR) {
             throw reduction::Error(reduction::ErrorCode::input,

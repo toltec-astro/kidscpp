@@ -190,10 +190,15 @@ Report run(const SolveJob &job) {
             static_cast<std::size_t>(index.probe_axis.size())};
 }
 
-Report run(const SweepJob &job) {
-    tula::logging::scoped_timeit timing("sweep reduction");
+namespace {
+struct SweepPreparation {
+    io::AcquisitionInfo info;
+    ReducedSweep reduced;
+    AcquisitionStatus status;
+    Index samples_read;
+};
+SweepPreparation prepare_sweep_job(const SweepJob &job) {
     spdlog::info("reading {}", job.input.string());
-    check_outputs(job);
     if (job.indexing.sample_origin != 0) {
         throw Error(ErrorCode::selection, "file sweep indexing starts at sample zero");
     }
@@ -222,10 +227,14 @@ Report run(const SweepJob &job) {
     }
     for (const auto &block : status.blocks)
         if (block.expected_samples_present == false)
-            spdlog::warn("block {} has fewer/different samples than declared; completion is reported separately", block.block);
-    for (auto b : blocks) spdlog::info("reducing sweep block {}", b);
+            spdlog::warn("block {} has fewer/different samples than declared; "
+                         "completion is reported separately",
+                         block.block);
+    for (auto b : blocks)
+        spdlog::info("reducing sweep block {}", b);
     if (status.packet_check && !status.packet_check->gaps.empty())
-        spdlog::warn("within-probe packet continuity: {} missing IDs, {} duplicates, {} backwards; preserving received LO/I/Q pairs",
+        spdlog::warn("within-probe packet continuity: {} missing IDs, {} "
+                     "duplicates, {} backwards; preserving received LO/I/Q pairs",
                      status.packet_check->missing_packet_ids, status.packet_check->duplicates,
                      status.packet_check->backwards);
     for (auto b : blocks)
@@ -249,12 +258,160 @@ Report run(const SweepJob &job) {
                                          info.channels.size());
     // An ongoing tail is never read just to reduce an earlier completed block.
     auto data = input.read(window);
-    auto result = reduce_sweep(data.i, data.q, plan, tones, info.lo_center_hz, job.uncertainty, window);
-    io::write_sweep(job.output, info, result, &status);
-    write_tables(job, info, index);
+    auto result =
+        reduce_sweep(data.i, data.q, plan, tones, info.lo_center_hz, job.uncertainty, window);
+    return {info, std::move(result), status, window.size()};
+}
+Report report(const SweepPreparation &p) {
+    return {static_cast<std::size_t>(p.samples_read), p.reduced.plan.channels.size(),
+            static_cast<std::size_t>(p.reduced.plan.index.block_table.size()),
+            static_cast<std::size_t>(p.reduced.plan.index.probe_axis.size())};
+}
+} // namespace
+Report run(const SweepJob &job) {
+    tula::logging::scoped_timeit timing("sweep reduction");
+    check_outputs(job);
+    const auto p = prepare_sweep_job(job);
+    io::write_sweep(job.output, p.info, p.reduced, &p.status);
+    write_tables(job, p.info, p.reduced.plan.index);
     spdlog::info("wrote reduced sweep {}", job.output.string());
-    return {static_cast<std::size_t>(window.size()), plan.channels.size(),
-            static_cast<std::size_t>(index.block_table.size()),
-            static_cast<std::size_t>(index.probe_axis.size())};
+    return report(p);
+}
+
+FittedSweep fit(const ReducedSweep &sweep, const FitOptions &options, const Execution &execution) {
+    validate_fit_options(options);
+    auto ex = policy(execution);
+    const auto &plan = sweep.plan;
+    validate_index(plan.index);
+    if (plan.grouping != SweepGrouping::frequency || plan.channels.empty() ||
+        select_channels(plan.input_channels, plan.channels) != plan.columns)
+        throw Error(ErrorCode::selection,
+                    "fit requires a frequency-grouped plan with valid channel mapping");
+    if (plan.bins.empty())
+        throw Error(ErrorCode::selection, "cannot fit an empty sweep");
+    const auto block = plan.bins.front().block;
+    if (block < 0 || block >= plan.index.block_table.size())
+        throw Error(ErrorCode::selection, "fit block is outside the acquisition index");
+    for (const auto &bin : plan.bins)
+        if (bin.block != block)
+            throw Error(ErrorCode::selection, "a tune report requires exactly one sweep block");
+    const Index rows = plan.bins.size(), cols = plan.channels.size();
+    for (const auto *array : {&sweep.i, &sweep.q, &sweep.frequency_hz})
+        if (array->rows() != rows || array->cols() != cols)
+            throw Error(ErrorCode::shape, "fit sweep arrays do not match the plan");
+    if (options.use_uncertainty &&
+        (sweep.std_i.rows() != rows || sweep.std_q.rows() != rows || sweep.std_i.cols() != cols ||
+         sweep.std_q.cols() != cols || sweep.acquired.size() != static_cast<std::size_t>(rows)))
+        throw Error(ErrorCode::shape, "fit requires reduced uncertainties and received counts");
+    if (plan.columns.size() != plan.channels.size() || plan.index.chan_axis.size() == 0)
+        throw Error(ErrorCode::shape,
+                    "fit requires the original channel axis and selected columns");
+    FittedSweep result;
+    result.block = block;
+    auto &cal = result.calibration;
+    cal.channels = plan.channels;
+    std::vector<ChannelFit> fits(cols);
+    cal.f_in_hz.resize(cols);
+    cal.f_out_hz.resize(cols);
+    cal.fit_flags.resize(cols);
+    result.diagnostics.resize(cols);
+    std::vector<Index> jobs(cols), done(cols);
+    std::iota(jobs.begin(), jobs.end(), Index{0});
+    std::vector<std::exception_ptr> errors(cols);
+    grppi::map(ex, jobs, done, [&](Index c) {
+        try {
+            if (plan.columns[c] < 0 ||
+                plan.columns[c] >= plan.index.block_table.chan_end(block) -
+                                       plan.index.block_table.chan_start(block))
+                throw Error(ErrorCode::selection, "fit column is outside the channel axis");
+            const auto row = plan.index.block_table.chan_start(block) + plan.columns[c];
+            if (row < plan.index.block_table.chan_start(block) ||
+                row >= plan.index.block_table.chan_end(block) ||
+                plan.index.chan_axis.chan(row) != plan.channels[c])
+                throw Error(ErrorCode::selection,
+                            "fit channel identity disagrees with the acquisition axis");
+            const double input = plan.index.chan_axis.f_chan(row);
+            Eigen::VectorXd f = sweep.frequency_hz.col(c), i = sweep.i.col(c), q = sweep.q.col(c);
+            Eigen::VectorXd si, sq;
+            if (options.use_uncertainty) {
+                si = sweep.std_i.col(c);
+                sq = sweep.std_q.col(c);
+                for (Index r = 0; r < rows; ++r) {
+                    if (sweep.acquired[r] <= 0)
+                        throw Error(ErrorCode::input, "received count must be positive");
+                    si(r) /= std::sqrt(sweep.acquired[r]);
+                    sq(r) /= std::sqrt(sweep.acquired[r]);
+                }
+            }
+            fits[c] = fit_channel({f.data(), static_cast<std::size_t>(rows)},
+                                  {i.data(), static_cast<std::size_t>(rows)},
+                                  {q.data(), static_cast<std::size_t>(rows)}, input, options,
+                                  {si.data(), static_cast<std::size_t>(si.size())},
+                                  {sq.data(), static_cast<std::size_t>(sq.size())});
+        } catch (...) {
+            errors[c] = std::current_exception();
+        }
+        return c;
+    });
+    for (auto error : errors)
+        if (error)
+            std::rethrow_exception(error);
+    if (fits.empty()) throw Error(ErrorCode::selection, "fit requires at least one channel");
+    cal.model = fits.front().model;
+    cal.parameters.resize(cols, cal.model.parameters.size());
+    for (Index c = 0; c < cols; ++c) {
+        const auto &fitted = fits[c];
+        if (fitted.model != cal.model || fitted.parameters.size() != cal.model.parameters.size())
+            throw Error(ErrorCode::shape, "channel fit model schemas disagree");
+        cal.f_in_hz(c) = fitted.f_in;
+        cal.f_out_hz(c) = fitted.f_out;
+        cal.fit_flags[c] = fitted.diagnostics.flags;
+        result.diagnostics[c] = fitted.diagnostics;
+        for (std::size_t p = 0; p < fitted.parameters.size(); ++p)
+            cal.parameters(c, p) = fitted.parameters[p];
+    }
+    return result;
+}
+
+Report run(const FitJob &requested) {
+    auto job = requested;
+    if (job.sweep.output.empty())
+        job.sweep.output = job.sweep.input.stem().string() + ".ecsv";
+    tula::logging::scoped_timeit timing("sweep preparation and fitting");
+    check_outputs(job.sweep);
+    validate_fit_options(job.fitting);
+    (void)policy(job.execution);
+    for (const auto &extra : {job.processed_output, job.legacy_output})
+        if (extra) {
+            output_path(*extra);
+            for (const auto &path : {std::optional{job.sweep.output}, job.sweep.block_output,
+                                     job.sweep.chan_output, job.sweep.probe_output})
+                if (path && std::filesystem::weakly_canonical(*path) ==
+                                std::filesystem::weakly_canonical(*extra))
+                    throw Error(ErrorCode::input, "processed and table outputs must be distinct");
+        }
+    if (job.processed_output && job.legacy_output &&
+        std::filesystem::weakly_canonical(*job.processed_output) ==
+            std::filesystem::weakly_canonical(*job.legacy_output))
+        throw Error(ErrorCode::input, "processed and report outputs must be distinct");
+    if (job.sweep.grouping != SweepGrouping::frequency)
+        throw Error(ErrorCode::input, "fitting requires frequency grouping");
+    auto p = prepare_sweep_job(job.sweep);
+    auto fitted = fit(p.reduced, job.fitting, job.execution);
+    fitted.calibration.accumlen = p.info.accumlen;
+    fitted.calibration.source = p.info.source;
+    // Publish the acquisition handoff last: optional diagnostics must succeed
+    // before the controller can observe a completed tune report.
+    if (job.processed_output)
+        io::write_sweep(*job.processed_output, p.info, p.reduced, &p.status);
+    if (job.legacy_output)
+        io::write_fit_ecsv(*job.legacy_output, p.info, fitted, job.fitting, p.status, true);
+    write_tables(job.sweep, p.info, p.reduced.plan.index);
+    io::write_fit_ecsv(job.sweep.output, p.info, fitted, job.fitting, p.status);
+    const auto good =
+        std::count(fitted.calibration.fit_flags.begin(), fitted.calibration.fit_flags.end(), 0u);
+    spdlog::info("wrote {}: {} tones, {} without fit flags, model {}", job.sweep.output.string(),
+                 fitted.calibration.channels.size(), good, fitted.calibration.model.name);
+    return report(p);
 }
 } // namespace kids::workflow

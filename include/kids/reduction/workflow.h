@@ -1,6 +1,7 @@
 #pragma once
 
 #include <kids/io/reduction.h>
+#include <kids/reduction/fit.h>
 
 namespace kids::workflow {
 
@@ -28,8 +29,9 @@ struct SweepJob {
     reduction::IndexOptions indexing;
     std::vector<reduction::SampleRange> explicit_blocks;
     std::vector<Eigen::Index> blocks;
-    bool all_blocks{false}; // all acquired sweeps, including ongoing; overrides default selection
-    bool rolling{false}; // false: acquisition's post-block subprocess contract
+    bool all_blocks{false}; // all acquired sweeps, including ongoing; overrides
+                            // default selection
+    bool rolling{false};    // false: acquisition's post-block subprocess contract
     bool accept_sweep_heuristic{false};
     double sweep_completion_fraction{0.9};
     std::optional<reduction::Index> completed_through;
@@ -40,6 +42,14 @@ struct SweepJob {
 struct Report {
     std::size_t samples{}, channels{}, blocks{}, probes{};
 };
+struct FitJob {
+    SweepJob sweep; // output is typed kids.fit/1 ECSV; empty derives input stem in CWD
+    reduction::FitOptions fitting;
+    Execution execution;
+    std::optional<std::filesystem::path> processed_output;
+    std::optional<std::filesystem::path>
+        legacy_output; // optional 14-column v1 compatibility export
+};
 
 // Owns no global pool. Thread count is explicit so callers can budget the
 // resources of thirteen simultaneous acquisition processes.
@@ -49,5 +59,9 @@ struct Report {
                                                 const Execution &execution = {});
 [[nodiscard]] Report run(const SolveJob &job);
 [[nodiscard]] Report run(const SweepJob &job);
+[[nodiscard]] reduction::FittedSweep fit(const reduction::ReducedSweep &sweep,
+                                         const reduction::FitOptions &options = {},
+                                         const Execution &execution = {});
+[[nodiscard]] Report run(const FitJob &job);
 
 } // namespace kids::workflow

@@ -1,17 +1,46 @@
 #include <kids/reduction/timestream.h>
+#include <kids/reduction/model.h>
 
 #include <cmath>
 #include <limits>
+#include <unordered_set>
+#include <algorithm>
+#include <cctype>
 
 namespace kids::reduction {
 
+void validate_model_schema(const ModelSchema &schema) {
+    if (schema.name.empty() || schema.version == 0 || schema.parameters.empty())
+        throw Error(ErrorCode::calibration, "model schema requires a name, positive version and parameters");
+    std::unordered_set<std::string> names;
+    for (const auto &p : schema.parameters) {
+        if (p.name.empty() || !(std::isalpha(static_cast<unsigned char>(p.name[0])) || p.name[0] == '_') ||
+            !std::all_of(p.name.begin(), p.name.end(), [](unsigned char c) { return std::isalnum(c) || c == '_'; }) ||
+            !names.insert(p.name).second || p.name == "f_in" || p.name == "f_out" || p.name == "flag" ||
+            p.name == "chan" || p.name == "channel_id")
+            throw Error(ErrorCode::calibration, "invalid, duplicate or reserved model parameter: " + p.name);
+    }
+}
+
 PreparedCalibration prepare_calibration(const Calibration &input, std::span<const Index> channels) {
+    validate_model_schema(input.model);
+    const auto expected = S21WithGainLinTrend::schema();
+    if (input.model.name != expected.name || input.model.version != expected.version)
+        throw Error(ErrorCode::calibration, "unsupported numerical model: " + input.model.name);
+    if (input.model.parameters.size() != expected.parameters.size())
+        throw Error(ErrorCode::calibration, "parameter count does not match the numerical model");
+    std::array<Index, S21WithGainLinTrend::parameter_count> fields;
+    for (std::size_t p = 0; p < expected.parameters.size(); ++p) {
+        auto it = std::find(input.model.parameters.begin(), input.model.parameters.end(), expected.parameters[p]);
+        if (it == input.model.parameters.end())
+            throw Error(ErrorCode::calibration, "missing parameter or incompatible unit: " + expected.parameters[p].name);
+        fields[p] = std::distance(input.model.parameters.begin(), it);
+    }
     const auto n = static_cast<Eigen::Index>(input.channels.size());
-    if (input.parameters.rows() != n || input.parameters.cols() != 11 ||
+    if (input.parameters.rows() != n || input.parameters.cols() != static_cast<Index>(input.model.parameters.size()) ||
         input.f_in_hz.size() != n || (input.f_out_hz.size() && input.f_out_hz.size() != n) ||
         (!input.fit_flags.empty() && input.fit_flags.size() != input.channels.size())) {
-        throw Error(ErrorCode::shape, "calibration requires one frequency and 11 "
-                                      "named parameters per channel");
+        throw Error(ErrorCode::shape, "calibration arrays must match channels and model schema");
     }
     const auto order = select_channels(input.channels, channels);
     if (channels.empty() && n != 0) {
@@ -27,21 +56,24 @@ PreparedCalibration prepare_calibration(const Calibration &input, std::span<cons
     cal.channels.assign(channels.begin(), channels.end());
     cal.source = input.source;
     cal.accumlen = input.accumlen;
-    cal.parameters.resize(order.size(), 11);
+    cal.model = input.model;
+    cal.parameters.resize(order.size(), input.parameters.cols());
     cal.f_in_hz.resize(order.size());
     if (input.f_out_hz.size()) cal.f_out_hz.resize(order.size());
     if (!input.fit_flags.empty()) cal.fit_flags.resize(order.size());
     result.coefficients_.resize(7, order.size());
     result.flags_.setZero(order.size());
     for (Eigen::Index c = 0; c < static_cast<Eigen::Index>(order.size()); ++c) {
-        const auto row = input.parameters.row(order[c]);
+        const auto stored = input.parameters.row(order[c]);
+        Eigen::Array<double, S21WithGainLinTrend::parameter_count, 1> row;
+        for (std::size_t p = 0; p < fields.size(); ++p) row(p) = stored(fields[p]);
         const auto f = input.f_in_hz(order[c]);
         const auto norm2 = row(5) * row(5) + row(6) * row(6);
         if (!row.allFinite() || !std::isfinite(f) || f <= 0 || row(0) <= 0 || row(1) <= 0 ||
             row(2) <= 0 || row(3) <= 0 || !std::isfinite(norm2) || norm2 <= 0) {
             result.flags_(c) |= nonphysical_model;
         }
-        cal.parameters.row(c) = row;
+        cal.parameters.row(c) = stored;
         cal.f_in_hz(c) = f;
         if (input.f_out_hz.size()) cal.f_out_hz(c) = input.f_out_hz(order[c]);
         if (!input.fit_flags.empty()) cal.fit_flags[c] = input.fit_flags[order[c]];

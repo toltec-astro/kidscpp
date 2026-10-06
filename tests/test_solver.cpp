@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <kids/timestream/solver.h>
+#include <kids/reduction/types.h>
 
 #include <Eigen/Core>
 
@@ -144,4 +145,11 @@ TEST(TimestreamSolver, OwnsContextAndHandlesEmptyAndFractionalNormalization) {
     EXPECT_EQ(diagnostic.its.rows(), 4);
     EXPECT_TRUE(diagnostic.xs_psd.allFinite());
     EXPECT_EQ(diagnostic.psd_fbins.size(), 3);
+}
+
+TEST(TimestreamSolver, NeverInterpretsAnUnknownHeaderSchemaAsGainLinTrend) {
+    auto data = make_raw_timestream();
+    data.meta.set("model_schema", std::string("{name: FutureModel, version: 1, parameters: [{name: Qr, unit: ''}]}"));
+    kids::TimeStreamSolver solver({});
+    EXPECT_THROW((void)solver(data), kids::reduction::Error);
 }

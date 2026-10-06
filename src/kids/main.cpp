@@ -49,10 +49,36 @@ kr::SweepGrouping grouping(const std::string &value) {
     }
     throw std::invalid_argument("grouping must be frequency or dwell");
 }
+std::string model_kind(const std::string &value) {
+    if (value == "gainlintrend" || value == kr::S21WithGainLinTrend::name)
+        return std::string(kr::S21WithGainLinTrend::name);
+    throw std::invalid_argument("only gainlintrend fitting is supported");
+}
+kr::FitWindow fit_window(const std::string &value) {
+    if (value == "none")
+        return kr::FitWindow::none;
+    if (value == "boxcar")
+        return kr::FitWindow::boxcar;
+    if (value == "gauss")
+        return kr::FitWindow::gaussian;
+    if (value == "lorentz")
+        return kr::FitWindow::lorentzian;
+    throw std::invalid_argument("unknown fit window: " + value);
+}
+kr::FitLoss fit_loss(const std::string &value) {
+    if (value == "linear")
+        return kr::FitLoss::linear;
+    if (value == "huber")
+        return kr::FitLoss::huber;
+    if (value == "cauchy")
+        return kr::FitLoss::cauchy;
+    throw std::invalid_argument("unknown fit loss: " + value);
+}
 kw::Report yaml_job(const std::filesystem::path &path) {
     const auto doc = YAML::LoadFile(path.string());
     keys(doc, {"schema", "operation", "input", "output", "calibration", "selection", "execution",
-               "normalization", "sweep", "tables", "tone_block"});
+               "normalization", "sweep", "tables", "tone_block", "fit", "legacy_output",
+               "processed_output"});
     if (!doc["schema"] || doc["schema"].as<std::string>() != "kids.job/1") {
         throw std::invalid_argument("job schema must be kids.job/1");
     }
@@ -75,6 +101,9 @@ kw::Report yaml_job(const std::filesystem::path &path) {
         }
     };
     const auto operation = doc["operation"].as<std::string>();
+    if (operation != "fit" && (doc["fit"] || doc["legacy_output"] || doc["processed_output"]))
+        throw std::invalid_argument(
+            "fit settings and additional fit outputs require operation: fit");
     if (operation == "solve") {
         if (doc["sweep"]) {
             throw std::invalid_argument("sweep settings do not apply to solve");
@@ -119,14 +148,18 @@ kw::Report yaml_job(const std::filesystem::path &path) {
         assign(doc, "normalization", job.normalization);
         return kw::run(job);
     }
-    if (operation == "sweep") {
-        if (doc["calibration"] || doc["normalization"] || doc["execution"] || doc["tone_block"]) {
+    if (operation == "sweep" || operation == "fit") {
+        if (doc["calibration"] || doc["normalization"] ||
+            (operation == "sweep" && doc["execution"]) || doc["tone_block"]) {
             throw std::invalid_argument("calibration, normalization and execution settings do not "
                                         "apply to sweep preparation");
         }
         kw::SweepJob job;
         job.input = resolve(doc["input"]);
-        job.output = resolve(doc["output"]);
+        if (doc["output"])
+            job.output = resolve(doc["output"]);
+        else if (operation != "fit")
+            throw std::invalid_argument("sweep requires output");
         tables(job);
         if (auto node = doc["selection"]) {
             keys(node, {"channels", "blocks", "all_blocks", "rolling", "completed_through",
@@ -158,9 +191,40 @@ kw::Report yaml_job(const std::filesystem::path &path) {
                 }
             }
         }
-        return kw::run(job);
+        if (operation == "sweep")
+            return kw::run(job);
+        kw::FitJob fit;
+        fit.sweep = std::move(job);
+        if (doc["legacy_output"])
+            fit.legacy_output = resolve(doc["legacy_output"]);
+        if (doc["processed_output"])
+            fit.processed_output = resolve(doc["processed_output"]);
+        if (auto node = doc["execution"]) {
+            keys(node, {"mode", "threads"});
+            assign(node, "mode", fit.execution.mode);
+            assign(node, "threads", fit.execution.threads);
+        }
+        if (auto node = doc["fit"]) {
+            keys(node, {"model", "window", "loss", "window_qr", "qr_min", "qr_max", "loss_scale",
+                        "large_offset_widths", "min_gain", "max_iterations", "use_uncertainty"});
+            if (node["model"])
+                fit.fitting.model = model_kind(node["model"].as<std::string>());
+            if (node["window"])
+                fit.fitting.window = fit_window(node["window"].as<std::string>());
+            if (node["loss"])
+                fit.fitting.loss = fit_loss(node["loss"].as<std::string>());
+            assign(node, "window_qr", fit.fitting.window_qr);
+            assign(node, "qr_min", fit.fitting.qr_min);
+            assign(node, "qr_max", fit.fitting.qr_max);
+            assign(node, "loss_scale", fit.fitting.loss_scale);
+            assign(node, "large_offset_widths", fit.fitting.large_offset_widths);
+            assign(node, "min_gain", fit.fitting.min_gain);
+            assign(node, "max_iterations", fit.fitting.max_iterations);
+            assign(node, "use_uncertainty", fit.fitting.use_uncertainty);
+        }
+        return kw::run(fit);
     }
-    throw std::invalid_argument("job operation must be solve or sweep");
+    throw std::invalid_argument("job operation must be solve, sweep or fit");
 }
 
 void print_status(const std::filesystem::path &path, kr::CompletionEvidence evidence) {
@@ -171,11 +235,13 @@ void print_status(const std::filesystem::path &path, kr::CompletionEvidence evid
 } // namespace
 
 int main(int argc, char **argv) {
-    CLI::App app{"Kidscpp native sweep preparation and timestream solving"};
+    CLI::App app{"Kidscpp native sweep preparation, fitting and timestream solving"};
     app.set_version_flag("--version", KIDSCPP_VERSION);
     app.require_subcommand(1, 1);
     kw::SolveJob solve;
     kw::SweepJob sweep;
+    kw::FitJob fit;
+    std::string fit_model{"gainlintrend"}, window{"lorentz"}, loss{"cauchy"};
     std::string calibration{"header"}, order{"chan"}, group{"frequency"};
     std::vector<kr::Index> samples;
     bool no_reset{false}, no_uncertainty{false};
@@ -237,6 +303,39 @@ int main(int argc, char **argv) {
                 "available in YAML");
     w->add_flag("--no-uncertainty", no_uncertainty);
     table_options(w, sweep);
+    auto *f = app.add_subcommand("fit", "Reduce the latest completed sweep and write model ECSV");
+    f->add_option("input", fit.sweep.input)->required();
+    f->add_option("-o,--output", fit.sweep.output,
+                  "Typed fit ECSV (default: {file_stem}.ecsv in current directory)");
+    f->add_option("--legacy-output", fit.legacy_output, "Optional legacy 14-column ECSV export");
+    f->add_option("--processed-output", fit.processed_output, "Reduced sweep NetCDF");
+    table_options(f, fit.sweep);
+    f->add_option("--channels", fit.sweep.channels)->delimiter(',');
+    f->add_option("--blocks", fit.sweep.blocks,
+                  "One explicit block ID; default: latest completed block")
+        ->delimiter(',');
+    f->add_flag("--rolling", fit.sweep.rolling);
+    f->add_option("--completed-through", fit.sweep.completed_through);
+    f->add_flag("--accept-sweep-heuristic", fit.sweep.accept_sweep_heuristic);
+    f->add_option("--sweep-completion-fraction", fit.sweep.sweep_completion_fraction);
+    f->add_option("--model", fit_model)
+        ->check(CLI::IsMember({"gainlintrend"}));
+    f->add_option("--window", window)->check(CLI::IsMember({"none", "boxcar", "gauss", "lorentz"}));
+    f->add_option("--loss", loss)->check(CLI::IsMember({"linear", "huber", "cauchy"}));
+    f->add_option("--window-qr", fit.fitting.window_qr);
+    f->add_option("--qr-min", fit.fitting.qr_min);
+    f->add_option("--qr-max", fit.fitting.qr_max);
+    f->add_option("--loss-scale", fit.fitting.loss_scale,
+                  "Whole-channel loss scale in physical residual units");
+    f->add_option("--large-offset-widths", fit.fitting.large_offset_widths);
+    f->add_option("--min-gain", fit.fitting.min_gain);
+    f->add_option("--max-iterations", fit.fitting.max_iterations)->check(CLI::PositiveNumber);
+    f->add_flag("--use-uncertainty", fit.fitting.use_uncertainty,
+                "Whiten by std/sqrt(received count); excludes invalid errors");
+    f->add_option("--execution", fit.execution.mode)->check(CLI::IsMember({"seq", "thr", "omp"}));
+    f->add_option("--threads", fit.execution.threads,
+                  "GrPPI channel workers; one Ceres thread per channel")
+        ->check(CLI::PositiveNumber);
     auto *j = app.add_subcommand(
         "run", "Run a strict kids.job/1 YAML job; paths are relative to the job file");
     j->add_option("job", jobfile)->required();
@@ -275,6 +374,11 @@ int main(int argc, char **argv) {
             sweep.indexing.split_resets = !no_reset;
             sweep.uncertainty = !no_uncertainty;
             report = kw::run(sweep);
+        } else if (*f) {
+            fit.fitting.model = model_kind(fit_model);
+            fit.fitting.window = fit_window(window);
+            fit.fitting.loss = fit_loss(loss);
+            report = kw::run(fit);
         } else {
             report = yaml_job(jobfile);
         }

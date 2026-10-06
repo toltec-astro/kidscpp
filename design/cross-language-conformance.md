@@ -8,6 +8,10 @@ conformance requirements; Python class names, memory layout and exception text
 need not match C++. Later sections headed **Implementation and integration
 background** are design history, not competing definitions of these rules.
 
+Native fitting now has a separate normative [kids.fit/1 reference](fitting.md),
+including model gauges, objectives, missing-pair rules, flags and acquisition
+tune publication. It builds on ACQ-01–09; it does not replace their rules.
+
 ## Start here for the Python implementation
 
 1. Implement acquisition indexing and its diagnostics in the low-level Python
@@ -562,3 +566,20 @@ compares Tolteca's real `SweepReducer` against a native prototype across 13
 files. It supplies useful fixtures and comparison machinery, but the production
 gate requires the native sweep API and Python extraction first. The template
 proof remains an archived experiment; extending it is not a prerequisite.
+
+### Model descriptors and fitting scope (2026-10-05)
+
+The only supported fitter is gainlintrend (`S21WithGainLinTrend`, version 1).
+Model name/version and ordered parameter names/units are data; the parameter
+matrix width must equal the descriptor length. Generic I/O preserves unknown
+models and arbitrary parameter counts. Numerical dispatch rejects unsupported
+identity/version, resolves parameters by name and checks units. Two storage
+orders of the same model must produce identical coefficients. There is no
+cross-model remapping into a fixed eleven-column representation.
+
+The Python implementation should follow [FIT-01a](fitting.md#fit-01a--model-schema-on-disk)
+for ECSV `model_schema`, per-block NetCDF `model_schema_<slot>`, explicit legacy
+inference and raw-file layout constraints. Matching tests should include an
+unknown three-parameter model with compound units, shuffled gainlintrend columns,
+unsupported versions, and malformed descriptor/column pairs. Fit row identity,
+flags and handoff rules are unchanged.

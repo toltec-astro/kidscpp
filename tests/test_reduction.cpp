@@ -3,16 +3,18 @@
 #include <kids/reduction/sweep.h>
 #include <kids/reduction/acquisition.h>
 #include <kids/reduction/timestream.h>
+#include <kids/reduction/model.h>
 #include <limits>
 
 namespace kr = kids::reduction;
 namespace {
 kr::Calibration calibration() {
     kr::Calibration c;
+    c.model = kr::S21WithGainLinTrend::schema();
     c.channels = {9, 3};
     c.f_in_hz.resize(2);
     c.f_in_hz << 101, 103;
-    c.parameters.resize(2, 11);
+    c.parameters.resize(2, c.model.parameters.size());
     c.parameters << 100, 2, 4, 100, 2, 1, 0, 0.5, 0.25, 2, 3, 100, 2, 8, 100, 1, 2, 3, 0.5, 0.25, 2,
         3;
     c.accumlen = 8;

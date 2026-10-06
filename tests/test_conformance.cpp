@@ -3,6 +3,7 @@
 #include <kids/reduction/acquisition.h>
 #include <kids/reduction/sweep.h>
 #include <kids/reduction/timestream.h>
+#include <kids/reduction/model.h>
 #include <yaml-cpp/yaml.h>
 
 namespace kr = kids::reduction;
@@ -231,6 +232,7 @@ TEST(Conformance, IndependentSweepAndSolveCases) {
     EXPECT_EQ(result.acquired, expected["acquired"].as<std::vector<kr::Index>>());
     const auto t = fixture["solve"], e = t["expected"];
     kr::Calibration cal;
+    cal.model = kr::S21WithGainLinTrend::schema();
     cal.channels = t["channels"].as<std::vector<kr::Index>>();
     cal.parameters = matrix(t["parameters"]);
     cal.f_in_hz.resize(cal.channels.size());

@@ -1,4 +1,5 @@
 #include <kids/io/reduction.h>
+#include "../io/model_schema_detail.h"
 #include <kids/timestream/solver.h>
 #include <kids/timestream/solver_psd.h>
 #include <numeric>
@@ -75,9 +76,12 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
                 cal.fit_flags.push_back(static_cast<std::uint32_t>(value));
             }
         }
-        cal.parameters.resize(ntones, 11);
-        for (std::size_t p = 0; p < 11; ++p) {
-            cal.parameters.col(p) = row(kr::S21WithGainLinTrend::parameter_names[p]).transpose();
+        cal.model = data.meta.has("model_schema")
+                        ? io::detail::read_model_schema(YAML::Load(data.meta.get_typed<std::string>("model_schema")))
+                        : kr::S21WithGainLinTrend::schema(); // legacy data-model adapter
+        cal.parameters.resize(ntones, cal.model.parameters.size());
+        for (std::size_t p = 0; p < cal.model.parameters.size(); ++p) {
+            cal.parameters.col(p) = row(cal.model.parameters[p].name).transpose();
         }
     }
     if (options.has("calibration_accumlen")) {
@@ -187,7 +191,7 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
         }
     }
     result.data_out.meta = data.meta;
-    result.data_out.meta.set("modelspec", std::string("S21WithGainLinTrend"));
+    result.data_out.meta.set("modelspec", prepared.calibration().model.name);
     result.data_out.meta.set("kind", std::string("SolvedTimeStream"));
     result.data_out.meta.set("calibration_source", cal.source);
     result.data_out.meta.set("iq_normalization", norm);

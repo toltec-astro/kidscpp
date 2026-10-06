@@ -1,4 +1,5 @@
 #include "netcdf_detail.h"
+#include "model_schema_detail.h"
 #include <charconv>
 #include <csv_parser/parser.hpp>
 #include <fstream>
@@ -413,8 +414,12 @@ Calibration ToltecReader::header_calibration(std::optional<Eigen::Index> block) 
         return values.row(it->second);
     };
     Calibration cal;
+    cal.model = S21WithGainLinTrend::schema(); // legacy header profile
     cal.channels = info().channels;
-    cal.parameters.resize(shape[2], 11);
+    if (auto schema = f.text_attribute(v, ("model_schema_" + std::to_string(b)).c_str()); schema && !schema->empty())
+        cal.model = detail::read_model_schema(YAML::Load(*schema));
+    // Files predating explicit schemas use the v1 gainlintrend profile.
+    cal.parameters.resize(shape[2], cal.model.parameters.size());
     cal.f_in_hz = row("f_in").transpose();
     if (columns.contains("f_out")) cal.f_out_hz = row("f_out").transpose();
     if (columns.contains("flag")) {
@@ -422,8 +427,8 @@ Calibration ToltecReader::header_calibration(std::optional<Eigen::Index> block) 
         for (Index c = 0; c < static_cast<Index>(shape[2]); ++c)
             cal.fit_flags.push_back(fit_flag(row("flag")(c)));
     }
-    for (std::size_t p = 0; p < 11; ++p) {
-        cal.parameters.col(p) = row(S21WithGainLinTrend::parameter_names[p]).transpose();
+    for (std::size_t p = 0; p < cal.model.parameters.size(); ++p) {
+        cal.parameters.col(p) = row(cal.model.parameters[p].name).transpose();
     }
     cal.source = info().source + "#Header.Toltec.ModelParams[" + std::to_string(b) + "]";
     if (f.maybe_var("Header.Toltec.ModelParamsAccumLen")) {
@@ -461,24 +466,38 @@ Calibration read_calibration_ecsv(const std::filesystem::path &path,
         }
         return it->second;
     };
-    std::array<std::size_t, 12> fields;
-    fields[0] = column("f_in");
-    for (std::size_t p = 0; p < 11; ++p) {
-        fields[p + 1] = column(S21WithGainLinTrend::parameter_names[p]);
-    }
-    std::array<double, 12> factors;
-    for (std::size_t n = 0; n < fields.size(); ++n) {
-        auto unit = header.cols()[fields[n]].unit.value_or("");
-        if (n == 0 || n == 1 || n == 4) {
-            factors[n] = detail::hz_factor(unit);
-        } else {
-            // The model's raw-I/Q coefficients use canonical units. Declared
-            // compound units need an explicit schema, not guessed conversion.
-            if (!unit.empty() && unit != "1") {
+    Calibration cal;
+    cal.model = S21WithGainLinTrend::schema(); // unversioned legacy ECSV profile
+    const auto meta = detail::ecsv_metadata(header.meta());
+    if (meta["schema"] && meta["schema"].as<std::string>() != "kids.fit/1")
+        throw Error(ErrorCode::calibration, "unsupported fit report schema");
+    const bool explicit_schema = static_cast<bool>(meta["model_schema"]);
+    if (explicit_schema) cal.model = detail::read_model_schema(meta["model_schema"]);
+    if (meta["model"] && meta["model"].as<std::string>() != cal.model.name)
+        throw Error(ErrorCode::calibration, "model identity disagrees with model_schema");
+    if (meta["schema"] && !explicit_schema)
+        throw Error(ErrorCode::calibration, "versioned fit reports require model_schema");
+    std::vector<std::size_t> fields{column("f_in")};
+    std::vector<double> factors{detail::hz_factor(header.cols()[fields[0]].unit.value_or(""))};
+    const auto known = S21WithGainLinTrend::schema();
+    for (auto &parameter : cal.model.parameters) {
+        const auto field = column(parameter.name);
+        const auto unit = header.cols()[field].unit.value_or("");
+        if (explicit_schema && unit != parameter.unit)
+            throw Error(ErrorCode::calibration, "column unit disagrees with model_schema: " + parameter.name);
+        double factor = 1;
+        if (cal.model.name == known.name && cal.model.version == known.version) {
+            const auto it = std::find_if(known.parameters.begin(), known.parameters.end(),
+                                        [&](const auto &p) { return p.name == parameter.name; });
+            if (it != known.parameters.end() && it->unit == "Hz") {
+                factor = detail::hz_factor(unit);
+                parameter.unit = "Hz";
+            } else if (!unit.empty() && unit != "1") {
                 throw Error(ErrorCode::calibration, "unsupported model coefficient unit: " + unit);
-            }
-            factors[n] = 1;
+            } else parameter.unit = "";
         }
+        fields.push_back(field);
+        factors.push_back(factor);
     }
     std::optional<std::size_t> id;
     if (columns.contains("chan") && columns.contains("channel_id")) {
@@ -497,14 +516,13 @@ Calibration read_calibration_ecsv(const std::filesystem::path &path,
         throw Error(ErrorCode::selection, "ECSV requires chan (or legacy channel_id) or explicit "
                                           "positional alignment");
     }
-    Calibration cal;
     const auto flag_column = columns.contains("flag") ? std::optional{column("flag")} : std::nullopt;
     const auto f_out_column = columns.contains("f_out") ? std::optional{column("f_out")} : std::nullopt;
     const auto f_out_factor = f_out_column
                                   ? detail::hz_factor(header.cols()[*f_out_column].unit.value_or(""))
                                   : 1.0;
     std::vector<double> f_out;
-    std::vector<std::array<double, 12>> values;
+    std::vector<std::vector<double>> values;
     auto parser = aria::csv::CsvParser(input).delimiter(header.delimiter());
     for (auto &row : parser) {
         if (row.size() != header.size()) {
@@ -533,7 +551,7 @@ Calibration read_calibration_ecsv(const std::filesystem::path &path,
             }
             return value; // NaN/Inf are failed fits, not malformed table rows.
         };
-        std::array<double, 12> data;
+        std::vector<double> data(fields.size());
         for (std::size_t n = 0; n < fields.size(); ++n) {
             data[n] = number(fields[n]) * factors[n];
         }
@@ -550,11 +568,11 @@ Calibration read_calibration_ecsv(const std::filesystem::path &path,
     }
     (void)select_channels(cal.channels);
     cal.f_in_hz.resize(values.size());
-    cal.parameters.resize(values.size(), 11);
+    cal.parameters.resize(values.size(), cal.model.parameters.size());
     if (f_out_column) cal.f_out_hz = Eigen::Map<const Eigen::VectorXd>(f_out.data(), f_out.size());
     for (std::size_t c = 0; c < values.size(); ++c) {
         cal.f_in_hz(c) = values[c][0];
-        for (std::size_t p = 0; p < 11; ++p) {
+        for (std::size_t p = 0; p < cal.model.parameters.size(); ++p) {
             cal.parameters(c, p) = values[c][p + 1];
         }
     }

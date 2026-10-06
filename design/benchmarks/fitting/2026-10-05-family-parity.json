@@ -1,0 +1,54 @@
+{
+  "input": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec0/toltec0_131289_000_0001_2025_03_19_12_24_21_tune.nc",
+  "input_sha256": "63c7161275631c0dd17fabf5b219dd47e8ede965b80bac25055f57c5f5751777",
+  "legacy_ceres": "2.1.0 (archived link.txt)",
+  "native_ceres": "2.2.0",
+  "native_sha256": "6a12389ae9b6bc067e9cacf659acbc868eab83f2cc9883892689882fdc7ce9ac",
+  "legacy_sha256": "66bb458cdf76d5ac85620a989a6c15e7b0d709e67b136acf550a97dc8fbd770b",
+  "cases": [
+    {
+      "model": "gain",
+      "rows": 633,
+      "flag_mismatches": [],
+      "f_out_differences_over_1hz": [],
+      "max_f_out_difference_hz": 3.5643577575683594e-05
+    },
+    {
+      "model": "trans",
+      "rows": 633,
+      "flag_mismatches": [
+        185
+      ],
+      "f_out_differences_over_1hz": [
+        59,
+        185,
+        317,
+        448,
+        614
+      ],
+      "max_f_out_difference_hz": 18681.905686855316
+    },
+    {
+      "model": "translintrend",
+      "rows": 633,
+      "flag_mismatches": [
+        84,
+        121,
+        127,
+        151,
+        186,
+        190,
+        221,
+        508
+      ],
+      "f_out_differences_over_1hz": [
+        16,
+        84,
+        144,
+        508,
+        526
+      ],
+      "max_f_out_difference_hz": 5190.791075825691
+    }
+  ]
+}

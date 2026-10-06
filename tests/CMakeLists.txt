@@ -31,3 +31,8 @@ target_compile_definitions(
     kids_test_toltec_timestream
     PRIVATE KIDS_HAS_REAL_TEST_DATA=${KIDS_HAS_REAL_TEST_DATA}
 )
+
+add_executable(kids_test_fit test_fit.cpp)
+target_compile_definitions(kids_test_fit PRIVATE KIDS_FIT_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/conformance/fitting-v1.txt")
+target_link_libraries(kids_test_fit PRIVATE kids::fitting GTest::gtest_main)
+gtest_discover_tests(kids_test_fit TEST_PREFIX "kidscpp::" DISCOVERY_TIMEOUT 30)

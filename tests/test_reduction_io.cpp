@@ -80,6 +80,8 @@ struct ReductionIO : testing::Test {
         scalar("Header.Toltec.ObsType", kind);
         scalar("Header.Toltec.RoachIndex", 8);
         scalar("Header.Toltec.ObsNum", 42);
+        scalar("Header.Toltec.SubObsNum", 0);
+        scalar("Header.Toltec.ScanNum", 1);
         scalar("Header.Toltec.LoCenterFreq", 100);
         scalar("Header.Toltec.AccumLen", 12);
         scalar("Header.Toltec.SampleFreq", 488);
@@ -150,6 +152,36 @@ struct ReductionIO : testing::Test {
                              values.data()));
         return path;
     }
+    std::filesystem::path synthetic_tune() {
+        constexpr int steps = 161, repeats = 3, count = 2 * steps * repeats;
+        auto path = raw(4, false, true, count);
+        File f;
+        nc(nc_open(path.c_str(), NC_WRITE, &f.id));
+        double center = 500e6, nsteps = steps, nrepeats = repeats;
+        nc(nc_put_var_double(f.id, f.var("Header.Toltec.LoCenterFreq"), &center));
+        nc(nc_put_var_double(f.id, f.var("Header.Toltec.NumSweepSteps"), &nsteps));
+        nc(nc_put_var_double(f.id, f.var("Header.Toltec.NumSamplesPerSweepStep"), &nrepeats));
+        std::vector<double> lo(count), i(2 * count), q(2 * count);
+        for (int s = 0; s < count; ++s) {
+            const int b = s / (steps * repeats), k = s / repeats % steps;
+            lo[s] = center + (k - 80) * 1500;
+            for (int c = 0; c < 2; ++c) {
+                const double fp = center + 7 + 4 * c + b, fr = fp + (b ? 4321 : -3210);
+                auto y = std::complex<double>(1.2e7, -2.5e7) /
+                         std::complex<double>(1, 2 * 13500 * (lo[s] + 7 + 4 * c + b - fr) / fr);
+                y += std::complex<double>(3e7, 2e7) +
+                     (lo[s] - center) * std::complex<double>(12, -18);
+                // Channel 1 is a failed detector. Its identity and input tone
+                // must survive fitting, including the acquisition report.
+                i[2 * s + c] = c ? 0 : y.real() + (s % 3 - 1);
+                q[2 * s + c] = c ? 0 : y.imag() + 2 * (s % 3 - 1);
+            }
+        }
+        nc(nc_put_var_double(f.id, f.var("Data.Toltec.LoFreq"), lo.data()));
+        nc(nc_put_var_double(f.id, f.var("Data.Toltec.Is"), i.data()));
+        nc(nc_put_var_double(f.id, f.var("Data.Toltec.Qs"), q.data()));
+        return path;
+    }
     std::filesystem::path ecsv(bool ids = true, bool bad_fits = false) {
         auto path = dir / "cal.ecsv";
         std::ofstream out(path);
@@ -162,7 +194,8 @@ struct ReductionIO : testing::Test {
             out << "# - {name: " << name << ", datatype: float64}\n";
         }
         if (bad_fits)
-            out << "# - {name: flag, datatype: float64}\n# - {name: f_out, datatype: float64, unit: Hz}\n";
+            out << "# - {name: flag, datatype: float64}\n# - {name: f_out, datatype: "
+                   "float64, unit: Hz}\n";
         out << "# meta: !!omap\n# - {Header.Toltec.AccumLen: 8}\n";
         if (ids) {
             out << "channel_id ";
@@ -788,6 +821,59 @@ TEST_F(ReductionIO, CanonicalChanCalibrationAlignsByIdentity) {
     EXPECT_EQ(prepared.calibration().channels, (std::vector<kr::Index>{0, 1}));
 }
 
+TEST_F(ReductionIO, FitWorkflowPreservesTonesAndExportsReusableCalibration) {
+    kw::FitJob job;
+    job.sweep.input = synthetic_tune();
+    job.sweep.output = dir / "fit.ecsv";
+    job.legacy_output = dir / "tune.txt";
+    job.processed_output = dir / "sweep.nc";
+    job.sweep.probe_output = dir / "probe.ecsv";
+    const auto result = kw::run(job);
+    EXPECT_EQ(result.channels, 2);
+    EXPECT_EQ(result.samples, 483);
+    auto cal = ki::read_calibration_ecsv(job.sweep.output);
+    ASSERT_EQ(cal.channels, (std::vector<kr::Index>{0, 1}));
+    EXPECT_NEAR(cal.f_out_hz(0), 500e6 + 8 + 4321, 0.1);
+    EXPECT_NEAR(cal.parameters(0, 1), 13500, 0.1);
+    EXPECT_DOUBLE_EQ(cal.f_in_hz(1), 500e6 + 12);
+    EXPECT_DOUBLE_EQ(cal.f_out_hz(1), cal.f_in_hz(1));
+    EXPECT_TRUE(cal.fit_flags[1] & kr::fit_unusable);
+    EXPECT_EQ(cal.accumlen, 12);
+    EXPECT_TRUE(std::isnan(cal.parameters(1, 3)));
+    EXPECT_THROW((void)ki::read_calibration_ecsv(*job.legacy_output), kr::Error);
+    auto acquisition = ki::read_calibration_ecsv(*job.legacy_output, std::vector<kr::Index>{0, 1});
+    EXPECT_TRUE(cal.parameters.row(0).isApprox(acquisition.parameters.row(0), 0));
+    std::ifstream input(*job.legacy_output);
+    auto header = tula::ecsv::ECSVHeader::read(input);
+    tula::ecsv::ECSVTable table(std::move(header));
+    auto parser = aria::csv::CsvParser(input).delimiter(' ');
+    table.load_rows(parser);
+    EXPECT_EQ(table.rows(), 2);
+    EXPECT_EQ(table.cols(), 14);
+    for (const auto &c : table.header_view().cols())
+        EXPECT_EQ(c.datatype, "float64");
+    const auto meta = tula::ecsv::meta_to_map<std::string, int>(table.header().meta());
+    EXPECT_EQ(meta.at("Header.Toltec.ObsNum"), 42);
+    EXPECT_EQ(meta.at("Header.Toltec.SubObsNum"), 0);
+    EXPECT_EQ(meta.at("Header.Toltec.ScanNum"), 1);
+    EXPECT_THROW((void)kw::run(job), kr::Error);
+    job.sweep.output = dir / "threaded.txt";
+    job.legacy_output = dir / "threaded.ecsv";
+    job.processed_output.reset();
+    job.sweep.probe_output.reset();
+    job.execution.mode = "thr";
+    job.execution.threads = 2;
+    (void)kw::run(job);
+    auto threaded = ki::read_calibration_ecsv(job.sweep.output);
+    EXPECT_EQ(threaded.fit_flags, cal.fit_flags);
+    EXPECT_TRUE(threaded.parameters.row(0).isApprox(cal.parameters.row(0), 0));
+    job.sweep.output = dir / "all.txt";
+    job.legacy_output.reset();
+    job.sweep.all_blocks = true;
+    EXPECT_THROW((void)kw::run(job), kr::Error);
+    EXPECT_FALSE(std::filesystem::exists(job.sweep.output));
+}
+
 #ifdef KIDS_CLI_PATH
 namespace {
 std::string quote(const std::filesystem::path &p) {
@@ -872,4 +958,141 @@ TEST_F(ReductionIO, CliRunsYamlRelativeToJobAndRejectsUnknownKeys) {
     append.close();
     EXPECT_NE(std::system(command.c_str()), 0);
 }
+TEST_F(ReductionIO, CliFitAndYamlShareSettingsAndCompletionContract) {
+    const auto input = synthetic_tune();
+    const auto cli = quote(KIDS_CLI_PATH) + " fit " + quote(input) + " -o " +
+                     quote(dir / "cli.ecsv") + " --rolling --model gainlintrend --window lorentz";
+    ASSERT_EQ(std::system(cli.c_str()), 0);
+    const auto first = ki::read_calibration_ecsv(dir / "cli.ecsv");
+    EXPECT_NEAR(first.f_out_hz(0), 500e6 + 7 - 3210, 0.1);
+    // The standalone default is the input stem in the invocation directory.
+    const auto default_command =
+        "cd " + quote(dir) + " && " + quote(KIDS_CLI_PATH) + " fit " + quote(input);
+    ASSERT_EQ(std::system(default_command.c_str()), 0);
+    const auto default_report = ki::read_calibration_ecsv(dir / "input.ecsv");
+    EXPECT_EQ(default_report.channels.size(), 2);
+    const auto job = dir / "fit.yaml";
+    {
+        std::ofstream out(job);
+        out << "schema: kids.job/1\noperation: fit\ninput: input.nc\noutput: "
+               "yaml.ecsv\n"
+               "legacy_output: yaml.txt\nprocessed_output: yaml.nc\n"
+               "selection: {rolling: true, completed_through: 966}\n"
+               "fit: {model: gainlintrend, window: lorentz, loss: cauchy, "
+               "use_uncertainty: false}\n"
+               "execution: {mode: thr, threads: 2}\n"
+               "tables: {block: blocks.ecsv, chan: chans.ecsv, probe: "
+               "probes.ecsv}\n";
+    }
+    const auto command = quote(KIDS_CLI_PATH) + " run " + quote(job);
+    ASSERT_EQ(std::system(command.c_str()), 0);
+    const auto last = ki::read_calibration_ecsv(dir / "yaml.ecsv");
+    EXPECT_NEAR(last.f_out_hz(0), 500e6 + 8 + 4321, 0.1);
+    EXPECT_EQ(last.channels.size(), 2);
+    EXPECT_TRUE(last.fit_flags[1] & kr::fit_unusable);
+    EXPECT_TRUE(std::filesystem::exists(dir / "yaml.nc"));
+    std::ofstream append(job, std::ios::app);
+    append << "fitreportdir: /tmp\n";
+    append.close();
+    EXPECT_NE(std::system(command.c_str()), 0);
+}
 #endif
+
+TEST_F(ReductionIO, ModelSchemaIsDataAndPreservesUnknownModels) {
+    kr::FittedSweep fit;
+    auto &cal = fit.calibration;
+    cal.model = {"FutureModel", 7, {{"amplitude", ""}, {"delay", "s"}, {"curvature", "1 / Hz2"}}};
+    cal.channels = {0, 1};
+    cal.parameters.resize(2, 3);
+    cal.parameters << 1, 2, 3, 4, 5, 6;
+    cal.f_in_hz = cal.f_out_hz = Eigen::VectorXd::Constant(2, 500e6);
+    cal.fit_flags = {0, 8192};
+    fit.diagnostics.resize(2);
+    ki::AcquisitionInfo info;
+    const auto path = dir / "future.ecsv";
+    ki::write_fit_ecsv(path, info, fit, {}, {}, false);
+    const auto restored = ki::read_calibration_ecsv(path);
+    EXPECT_EQ(restored.model, cal.model);
+    EXPECT_EQ(restored.parameters, cal.parameters);
+    EXPECT_EQ(restored.channels, cal.channels);
+    EXPECT_EQ(restored.fit_flags, cal.fit_flags);
+    EXPECT_THROW((void)kr::prepare_calibration(restored, restored.channels), kr::Error);
+    for (int p = 3; p < 17; ++p) cal.model.parameters.push_back({"coefficient_" + std::to_string(p), ""});
+    cal.parameters.resize(2, 17);
+    cal.parameters.setOnes();
+    ki::write_fit_ecsv(dir / "wide.ecsv", info, fit, {}, {}, false);
+    const auto wide = ki::read_calibration_ecsv(dir / "wide.ecsv");
+    EXPECT_EQ(wide.model, cal.model);
+    EXPECT_EQ(wide.parameters, cal.parameters);
+    cal.model.parameters[1].name = "amplitude";
+    EXPECT_THROW(ki::write_fit_ecsv(dir / "duplicate.ecsv", info, fit, {}, {}, false), kr::Error);
+    EXPECT_FALSE(std::filesystem::exists(dir / "duplicate.ecsv"));
+    cal.model.parameters[1].name = "iterations";
+    EXPECT_THROW(ki::write_fit_ecsv(dir / "collision.ecsv", info, fit, {}, {}, false), kr::Error);
+}
+
+TEST_F(ReductionIO, ModelSchemaReorderingIsResolvedAtTheNumericalBoundary) {
+    const auto input = raw();
+    const auto original = ki::ToltecReader(input).header_calibration(0);
+    auto reordered = original;
+    std::reverse(reordered.model.parameters.begin(), reordered.model.parameters.end());
+    for (kr::Index p = 0; p < original.parameters.cols(); ++p)
+        reordered.parameters.col(p) = original.parameters.col(original.parameters.cols() - p - 1);
+    const auto a = kr::prepare_calibration(original, original.channels);
+    const auto b = kr::prepare_calibration(reordered, reordered.channels);
+    EXPECT_EQ(a.coefficients(), b.coefficients());
+    EXPECT_EQ(b.calibration().model, reordered.model);
+    EXPECT_EQ(b.calibration().parameters, reordered.parameters);
+    reordered.model.version = 2;
+    EXPECT_THROW((void)kr::prepare_calibration(reordered, reordered.channels), kr::Error);
+    reordered.model.version = 1;
+    reordered.model.parameters.pop_back();
+    EXPECT_THROW((void)kr::prepare_calibration(reordered, reordered.channels), kr::Error);
+}
+
+TEST_F(ReductionIO, NetcdfSlotDescriptorOverridesLegacyModelInference) {
+    const auto input = raw();
+    {
+        File f;
+        nc(nc_open(input.c_str(), NC_WRITE, &f.id));
+        const std::string schema = "{name: FutureModel, version: 7, parameters: [{name: Qr, unit: ''}, {name: A, unit: ''}]}";
+        nc(nc_put_att_text(f.id, f.var("Header.Toltec.ModelParams"), "model_schema_1", schema.size(), schema.data()));
+    }
+    ki::ToltecReader reader(input);
+    EXPECT_EQ(reader.header_calibration(0).model, kr::S21WithGainLinTrend::schema());
+    const auto cal = reader.header_calibration(1);
+    EXPECT_EQ(cal.model.name, "FutureModel");
+    EXPECT_EQ(cal.model.version, 7);
+    EXPECT_EQ(cal.parameters.cols(), 2);
+    EXPECT_DOUBLE_EQ(cal.parameters(0, 0), 2);
+    EXPECT_DOUBLE_EQ(cal.parameters(0, 1), 2);
+    EXPECT_THROW((void)kr::prepare_calibration(cal, cal.channels), kr::Error);
+}
+
+TEST_F(ReductionIO, RejectsInconsistentModelDescriptors) {
+    for (const std::string mutation : {"report_version", "missing_descriptor", "missing_column", "unit", "duplicate"}) {
+        SCOPED_TRACE(mutation);
+        YAML::Node header;
+        header["delimiter"] = " ";
+        header["meta"]["schema"] = mutation == "report_version" ? "kids.fit/99" : "kids.fit/1";
+        auto schema = header["meta"]["model_schema"];
+        schema["name"] = "FutureModel";
+        schema["version"] = 7;
+        YAML::Node param;
+        param["name"] = mutation == "missing_column" ? "other" : "amplitude";
+        param["unit"] = mutation == "unit" ? "s" : "";
+        schema["parameters"].push_back(param);
+        if (mutation == "duplicate") schema["parameters"].push_back(param);
+        if (mutation == "missing_descriptor") header["meta"].remove("model_schema");
+        header["datatype"].push_back(tula::ecsv::make_column_node<std::int64_t>("chan"));
+        for (const char *name : {"f_in", "amplitude"})
+            header["datatype"].push_back(tula::ecsv::make_column_node<double>(name));
+        const auto path = dir / (mutation + ".ecsv");
+        {
+            std::ofstream out(path);
+            tula::ecsv::spec::dump_yaml_header(out, header);
+            out << "chan f_in amplitude\n0 500000000 1\n";
+        }
+        EXPECT_THROW((void)ki::read_calibration_ecsv(path), kr::Error);
+    }
+}

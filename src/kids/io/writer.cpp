@@ -1,4 +1,6 @@
 #include "netcdf_detail.h"
+#include "model_schema_detail.h"
+#include <unordered_set>
 #include <fstream>
 #include <iomanip>
 #include <locale>
@@ -149,7 +151,8 @@ struct TimeStreamWriter::Impl {
             put_axes(p, input, *axes);
         }
         p.text("calibration_source", cal.calibration().source);
-        p.text("model", "S21WithGainLinTrend");
+        p.text("model", cal.calibration().model.name);
+        p.text("model_schema", YAML::Dump(detail::model_schema_node(cal.calibration().model)));
         p.number("iq_normalization", norm);
         p.number("sample_start", range.begin);
         p.number("sample_end", range.end);
@@ -163,7 +166,10 @@ struct TimeStreamWriter::Impl {
         x = p.var("x", NC_DOUBLE, {rows, cols});
         r = p.var("r", NC_DOUBLE, {rows, cols});
         flags = p.var("flags", NC_UBYTE, {rows, cols});
-        p.text("flag_meanings", "nonfinite_input singular_response nonfinite_output invalid_calibration", flags);
+        p.text("flag_meanings",
+               "nonfinite_input singular_response nonfinite_output "
+               "invalid_calibration",
+               flags);
         const unsigned char masks[]{1, 2, 4, 8};
         check(nc_put_att_uchar(p.file.id, flags, "flag_masks", NC_UBYTE, 4, masks));
         p.text("units", "1", x);
@@ -189,9 +195,9 @@ struct TimeStreamWriter::Impl {
         };
         put_cal("f_in", cal.calibration().f_in_hz, "Hz");
         if (cal.calibration().f_out_hz.size()) put_cal("f_out", cal.calibration().f_out_hz, "Hz");
-        for (std::size_t n = 0; n < 11; ++n) {
-            put_cal(std::string(S21WithGainLinTrend::parameter_names[n]).c_str(),
-                    cal.calibration().parameters.col(n), (n == 0 || n == 3) ? "Hz" : nullptr);
+        for (std::size_t n = 0; n < cal.calibration().model.parameters.size(); ++n) {
+            const auto &column = cal.calibration().model.parameters[n];
+            put_cal(column.name.c_str(), cal.calibration().parameters.col(n), column.unit.c_str());
         }
         if (time_fields) {
             time = p.var("time_values", NC_DOUBLE, {rows, p.dim("time_field", time_fields)});
@@ -366,6 +372,133 @@ void write_sweep(const std::filesystem::path &path, const AcquisitionInfo &input
     p.put_ints(p.var("membership_probe", NC_INT64, {membership}), probe_id);
     put_axes(p, input, s.plan.index);
     p.finish();
+}
+
+void write_fit_ecsv(const std::filesystem::path &path, const AcquisitionInfo &input,
+                    const FittedSweep &fit, const FitOptions &options,
+                    const AcquisitionStatus &status, bool acquisition_format) {
+    const auto &cal = fit.calibration;
+    validate_model_schema(cal.model);
+    const auto n = cal.channels.size();
+    if (!n || cal.parameters.rows() != static_cast<Index>(n) || cal.parameters.cols() != static_cast<Index>(cal.model.parameters.size()) ||
+        cal.f_in_hz.size() != static_cast<Index>(n) ||
+        cal.f_out_hz.size() != static_cast<Index>(n) || cal.fit_flags.size() != n ||
+        fit.diagnostics.size() != n)
+        throw Error(ErrorCode::shape, "fit report shapes disagree");
+    (void)select_channels(cal.channels);
+    YAML::Node header, meta;
+    for (const auto *key :
+         {"Header.Toltec.ObsNum", "Header.Toltec.SubObsNum", "Header.Toltec.ScanNum",
+          "Header.Toltec.RoachIndex", "Header.Toltec.AccumLen"}) {
+        const auto found = input.metadata.find(key);
+        if (found == input.metadata.end()) {
+            if (acquisition_format && (std::string_view(key) == "Header.Toltec.ObsNum" ||
+                                       std::string_view(key) == "Header.Toltec.SubObsNum" ||
+                                       std::string_view(key) == "Header.Toltec.ScanNum"))
+                throw Error(ErrorCode::input, "acquisition tune output requires observation, "
+                                              "subobservation and scan numbers");
+            continue;
+        }
+        const double v = found->second;
+        if (!std::isfinite(v) || v < 0 || std::trunc(v) != v || v > std::numeric_limits<int>::max())
+            throw Error(ErrorCode::input, "tune metadata must be nonnegative integers");
+        meta[key] = static_cast<Index>(v);
+    }
+    if (!acquisition_format) {
+        meta["schema"] = "kids.fit/1";
+        meta["source"] = input.source;
+        meta["block"] = fit.block;
+        meta["model"] = cal.model.name;
+        meta["model_schema"] = detail::model_schema_node(cal.model);
+        meta["acquisition_status"] = YAML::Load(status_yaml(input, status));
+        if (cal.model.name == S21WithGainLinTrend::name && cal.model.version == S21WithGainLinTrend::version) {
+            meta["fit_options"]["window"] = options.window == FitWindow::none       ? "none"
+                                            : options.window == FitWindow::boxcar   ? "boxcar"
+                                            : options.window == FitWindow::gaussian ? "gauss"
+                                                                                    : "lorentz";
+            meta["fit_options"]["window_qr"] = options.window_qr;
+            meta["fit_options"]["window_center"] = "D21 fr unless out-of-range or large-offset";
+            meta["fit_options"]["loss_group"] = "whole_channel";
+            meta["fit_options"]["range_policy"] = "post_fit_flags";
+            meta["fit_options"]["qr_min"] = options.qr_min;
+            meta["fit_options"]["qr_max"] = options.qr_max;
+            meta["fit_options"]["loss"] = options.loss == FitLoss::linear  ? "linear"
+                                          : options.loss == FitLoss::huber ? "huber"
+                                                                           : "cauchy";
+            meta["fit_options"]["loss_scale"] = options.loss_scale;
+            meta["fit_options"]["use_uncertainty"] = options.use_uncertainty;
+            meta["fit_options"]["max_iterations"] = options.max_iterations;
+            meta["fit_options"]["min_gain"] = options.min_gain;
+            meta["fit_options"]["large_offset_widths"] = options.large_offset_widths;
+            meta["algorithm"] = "v1";
+            meta["initialization"] = "five-point median, gradient, D21; fixed-Qr then free-Qr S21";
+            meta["residual_units"] = options.use_uncertainty
+                                         ? "(data-model) / (window_error * std/sqrt(acquired))"
+                                         : "(data-model) / window_error; physical IQ units";
+            meta["gauge"] = "fp=f_in, A=0; Qc=1";
+        }
+    }
+    header["meta"] = meta;
+    header["delimiter"] = " ";
+    std::vector<std::string> names{"f_out", "f_in", "flag"};
+    for (const auto &parameter : cal.model.parameters)
+        names.push_back(parameter.name);
+    const std::vector<std::string> diagnostics{
+        "chan",          "fit_samples",    "rejected_samples", "iterations", "termination",
+        "usable",        "converged",      "initial_cost",     "final_cost", "rms",
+        "fit_seconds",   "seed_fr",        "seed_qr",          "iq_scale",   "total_iterations",
+        "window_center", "first_pass_cost"};
+    if (!acquisition_format)
+        names.insert(names.end(), diagnostics.begin(), diagnostics.end());
+    const std::unordered_set<std::string> integers{
+        "flag", "chan", "fit_samples", "rejected_samples", "iterations", "termination",
+        "usable", "converged", "total_iterations"};
+    std::unordered_set<std::string> unique;
+    for (std::size_t c = 0; c < names.size(); ++c) {
+        if (!unique.insert(names[c]).second ||
+            (c >= 3 && c < 3 + cal.model.parameters.size() &&
+             std::find(diagnostics.begin(), diagnostics.end(), names[c]) != diagnostics.end()))
+            throw Error(ErrorCode::calibration, "parameter collides with report column: " + names[c]);
+        auto col = !acquisition_format && integers.contains(names[c])
+                       ? tula::ecsv::make_column_node<std::int64_t>(names[c])
+                       : tula::ecsv::make_column_node<double>(names[c]);
+        std::string unit;
+        if (c >= 3 && c < 3 + cal.model.parameters.size()) unit = cal.model.parameters[c - 3].unit;
+        else if (names[c] == "f_in" || names[c] == "f_out" || names[c] == "seed_fr" || names[c] == "window_center") unit = "Hz";
+        if (!unit.empty()) col["unit"] = unit;
+        header["datatype"].push_back(col);
+    }
+    if (acquisition_format && cal.model != S21WithGainLinTrend::schema())
+        throw Error(ErrorCode::calibration, "legacy export requires the v1 model schema and order");
+    detail::Publication product(path);
+    std::ofstream out(product.temporary, std::ios::out | std::ios::noreplace);
+    if (!out)
+        throw Error(ErrorCode::input, "cannot create fit report temporary file");
+    product.owns_temporary = true;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(std::numeric_limits<double>::max_digits10);
+    tula::ecsv::spec::dump_yaml_header(out, header);
+    for (std::size_t c = 0; c < names.size(); ++c)
+        out << (c ? " " : "") << names[c];
+    out << '\n';
+    for (std::size_t row = 0; row < n; ++row) {
+        out << cal.f_out_hz(row) << ' ' << cal.f_in_hz(row) << ' ' << cal.fit_flags[row];
+        for (Index p = 0; p < cal.parameters.cols(); ++p)
+            out << ' ' << cal.parameters(row, p);
+        if (!acquisition_format) {
+            const auto &d = fit.diagnostics[row];
+            out << ' ' << cal.channels[row] << ' ' << d.samples << ' ' << d.rejected_samples << ' '
+                << d.iterations << ' ' << d.termination << ' ' << d.usable << ' ' << d.converged
+                << ' ' << d.initial_cost << ' ' << d.final_cost << ' ' << d.rms << ' '
+                << d.elapsed_seconds << ' ' << d.seed_fr << ' ' << d.seed_qr << ' ' << d.iq_scale
+                << ' ' << d.total_iterations << ' ' << d.window_center << ' ' << d.first_pass_cost;
+        }
+        out << '\n';
+    }
+    out.close();
+    if (!out)
+        throw Error(ErrorCode::input, "cannot write fit report");
+    product.finish();
 }
 
 void write_axis_ecsv(const std::filesystem::path &path, const AcquisitionInfo &input,

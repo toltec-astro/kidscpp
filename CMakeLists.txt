@@ -28,6 +28,7 @@ find_package(
         netcdf
         enum
         grppi
+        fitting
 )
 
 add_library(kids_reduction STATIC
@@ -44,6 +45,11 @@ target_include_directories(kids_reduction PUBLIC
 )
 target_link_libraries(kids_reduction PUBLIC Eigen3::Eigen)
 
+add_library(kids_fitting STATIC src/kids/reduction/fit.cpp)
+add_library(kids::fitting ALIAS kids_fitting)
+set_target_properties(kids_fitting PROPERTIES EXPORT_NAME fitting POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(kids_fitting PUBLIC kids::reduction PRIVATE tula::fitting)
+
 add_library(kids_io STATIC src/kids/io/reader.cpp src/kids/io/writer.cpp)
 add_library(kids::io ALIAS kids_io)
 set_target_properties(kids_io PROPERTIES EXPORT_NAME io POSITION_INDEPENDENT_CODE ON)
@@ -52,7 +58,7 @@ target_link_libraries(kids_io PUBLIC kids::reduction PRIVATE netCDF::netcdf tula
 add_library(kids_workflow STATIC src/kids/reduction/workflow.cpp)
 add_library(kids::workflow ALIAS kids_workflow)
 set_target_properties(kids_workflow PROPERTIES EXPORT_NAME workflow POSITION_INDEPENDENT_CODE ON)
-target_link_libraries(kids_workflow PUBLIC kids::io PRIVATE tula::grppi tula::logging)
+target_link_libraries(kids_workflow PUBLIC kids::io kids::fitting PRIVATE tula::grppi tula::logging)
 
 add_library(kidscpp_config INTERFACE)
 add_library(kids::config ALIAS kidscpp_config)
@@ -125,7 +131,7 @@ tula_cmake_install_package(
     EXPORT kidscppTargets
     NAMESPACE kids::
     VERSION "${PROJECT_VERSION}"
-    TARGETS kids kids_reduction kids_io kids_workflow kidscpp_config
+    TARGETS kids kids_reduction kids_fitting kids_io kids_workflow kidscpp_config
     CONFIG_TEMPLATE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/kidscppConfig.cmake.in"
 )
 

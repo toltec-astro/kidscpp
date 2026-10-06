@@ -34,12 +34,12 @@ class Kidscpp(CMakePackage):
     depends_on("netcdf-c", type=("build", "link"))
     depends_on("cli11@2.4:", when="+cli", type="build")
     depends_on(
-        "tula@3.1.0+ecsv+netcdf+enum+grppi+openmp",
+        "tula@3.1.0+ecsv+netcdf+enum+grppi+fitting+openmp",
         when="+openmp",
         type=("build", "link"),
     )
     depends_on(
-        "tula@3.1.0+ecsv+netcdf+enum+grppi~openmp",
+        "tula@3.1.0+ecsv+netcdf+enum+grppi+fitting~openmp",
         when="~openmp",
         type=("build", "link"),
     )

@@ -4,6 +4,7 @@
 #include <kids/reduction/sweep.h>
 #include <kids/reduction/acquisition.h>
 #include <kids/reduction/timestream.h>
+#include <kids/reduction/fit.h>
 #include <map>
 #include <memory>
 
@@ -110,6 +111,9 @@ class TimeStreamWriter {
 void write_sweep(const std::filesystem::path &path, const AcquisitionInfo &input,
                  const reduction::ReducedSweep &sweep,
                  const reduction::AcquisitionStatus *status = nullptr);
+void write_fit_ecsv(const std::filesystem::path &path, const AcquisitionInfo &input,
+                    const reduction::FittedSweep &fit, const reduction::FitOptions &options,
+                    const reduction::AcquisitionStatus &status, bool acquisition_format = false);
 [[nodiscard]] std::string status_yaml(const AcquisitionInfo &input,
                                        const reduction::AcquisitionStatus &status);
 enum class AxisTable { block, chan, probe };

@@ -1,0 +1,73 @@
+{
+  "comparison": "before versus after runtime model-schema refactor",
+  "cases": [
+    {
+      "input": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec0/toltec0_110246_000_0001_2023_06_03_10_27_11_targsweep.nc",
+      "tones": 642,
+      "all_model_parameters_and_flags_identical": true
+    },
+    {
+      "input": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec0/toltec0_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "tones": 626,
+      "all_model_parameters_and_flags_identical": true
+    },
+    {
+      "input": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec1/toltec1_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "tones": 479,
+      "all_model_parameters_and_flags_identical": true
+    },
+    {
+      "input": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec11/toltec11_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "tones": 401,
+      "all_model_parameters_and_flags_identical": true
+    },
+    {
+      "input": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec12/toltec12_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "tones": 444,
+      "all_model_parameters_and_flags_identical": true
+    },
+    {
+      "input": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec2/toltec2_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "tones": 513,
+      "all_model_parameters_and_flags_identical": true
+    },
+    {
+      "input": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec3/toltec3_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "tones": 537,
+      "all_model_parameters_and_flags_identical": true
+    },
+    {
+      "input": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec4/toltec4_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "tones": 516,
+      "all_model_parameters_and_flags_identical": true
+    },
+    {
+      "input": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec6/toltec6_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "tones": 264,
+      "all_model_parameters_and_flags_identical": true
+    },
+    {
+      "input": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec7/toltec7_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "tones": 450,
+      "all_model_parameters_and_flags_identical": true
+    },
+    {
+      "input": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec8/toltec8_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "tones": 356,
+      "all_model_parameters_and_flags_identical": true
+    },
+    {
+      "input": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec9/toltec9_110248_000_0001_2023_06_03_10_29_29_tune.nc",
+      "tones": 395,
+      "all_model_parameters_and_flags_identical": true
+    },
+    {
+      "input": "/Users/ma/Codes/toltec/dev_toltec/cpp/tolteca_test_data/data_lmt/toltec/tcs/toltec0/toltec0_131289_000_0001_2025_03_19_12_24_21_tune.nc",
+      "tones": 633,
+      "all_model_parameters_and_flags_identical": true
+    }
+  ],
+  "reference_directory": "build-native/fitting-parity-final-20261005 (gainlintrend results from before the model-schema refactor)",
+  "checked_columns": "chan, f_in, f_out, flag and every descriptor-listed model parameter; exact float64 equality including NaNs",
+  "total_tones": 6256
+}

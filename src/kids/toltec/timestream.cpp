@@ -386,6 +386,12 @@ auto read_raw_timestream_slice(
         const auto ntones = result.meta.get_typed<int>("ntones");
 
         result.wcs.tone_axis = read_tone_axis(file, result.meta);
+        const auto model = file.getVar("Header.Toltec.ModelParams");
+        if (!model.isNull() && model.getAtts().count("model_schema_0")) {
+            std::string schema;
+            model.getAtt("model_schema_0").getValues(schema);
+            if (!schema.empty()) result.meta.set("model_schema", schema);
+        }
         result.wcs.time_axis = read_time_axis(file, bounds);
         result.is.data =
             read_iq(file, "Data.Toltec.Is", bounds, ntones);

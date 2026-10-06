@@ -1,6 +1,6 @@
 # Kidscpp 3.1
 
-Kidscpp is the TolTEC KIDs sweep-preparation and timestream-solving library
+Kidscpp is the TolTEC KIDs sweep-preparation, fitting and timestream-solving library
 and standalone tool. The
 `v3.x` branch is an ordinary CMake package with an owned decentralized
 Spack recipe.
@@ -40,13 +40,15 @@ Kidscpp owns:
 - file-slice to `KidsData<RawTimeStream>` conversion;
 - sweep indexing, probe/bin plans and Eigen mean/stddev reduction;
 - explicit calibration preparation and timestream inverse solving;
-- standalone `kidscpp solve`, `sweep` and `run` commands; and
-- installed `kids::reduction`, `kids::io`, `kids::workflow` and `kids::kids` targets.
+- native Ceres gainlintrend fitting with static model equations and row-preserving tune reports;
+- standalone `kidscpp solve`, `sweep`, `fit`, `status` and `run` commands; and
+- installed `kids::reduction`, `kids::fitting`, `kids::io`, `kids::workflow` and `kids::kids` targets.
 
 Citlali selects observation files and sample slices, then calls the Kidscpp
 reader and solver APIs. The new numerical core contains no file discovery or
-workflow configuration. Existing CRTP/model/data-kind interfaces remain; whether
-to restore the nonlinear C++ fitter or place fitting in Python remains open.
+workflow configuration. Existing CRTP/model/data-kind interfaces remain. The native fitter and its
+scientific/output contract are described in [design/fitting.md](design/fitting.md);
+Python can retain its independent implementation.
 
 **Caller migration is required:** directory-based calibration discovery and
 silent fallback have been removed. Supply an exact ECSV file or header model,
@@ -106,7 +108,11 @@ ongoing sweeps. `status` emits YAML with the completed/ongoing blocks and probes
 it assumes a rolling snapshot unless given `--last-block-complete` or a completion
 boundary. Preallocated tone/model slots do not count as acquired blocks.
 See the implementation notes for the current writer's live-read limitations.
-The CLI currently prepares sweeps but does not yet fit/write acquisition `tune.txt`.
+`kidscpp fit observation_tune.nc` writes `observation_tune.ecsv` in the current
+directory. The typed report carries a model name/version, ordered parameter names/units, original channel IDs,
+fit flags and diagnostics. Fitting preserves v1's numerical procedure; optional
+`--legacy-output` exports the retired 14-column format. See
+[the fitting reference](design/fitting.md) for CLI/YAML usage and Tlaloc integration.
 
 `spack_repo/develop.yaml` declares the local `kidscpp` development spec and
 source path. Deployment environments compose this repository-owned metadata

@@ -1,8 +1,9 @@
 # Native reduction implementation and Python handoff
 
 Working-tree implementation, October 5, 2026, on `v3.x` after the Spack merge.
-This implements native sweep preparation and timestream solving. The nonlinear
-fitter decision, Python extraction, and superbuild comparison remain separate work.
+This implements native sweep preparation, nonlinear fitting and timestream solving.
+See [fitting.md](fitting.md) for the current fitting contract. Python extraction
+and the cross-repository superbuild comparison remain separate work.
 
 For Python implementation matching, start with the normative
 [cross-language behavior specification](cross-language-conformance.md) and its
@@ -14,8 +15,9 @@ dated audit/validation sections below retain the history of earlier revisions.
 | Installed target | Responsibility | Numerical/runtime dependencies |
 | --- | --- | --- |
 | `kids::reduction` | Acquisition index, sweep plan, Eigen mean/stddev, calibration preparation, inverse solve | C++23 and Eigen >=3.4 |
+| `kids::fitting` | Per-channel model fitting and diagnostics | Reduction, Tula fitting, Ceres >=2.2 |
 | `kids::io` | TolTEC NetCDF, scalar calibration ECSV, versioned products | Reduction, NetCDF C, Tula ECSV/YAML |
-| `kids::workflow` | File jobs and GrPPI chunk scheduling | I/O, Tula GrPPI and logging |
+| `kids::workflow` | File jobs and GrPPI chunk scheduling | I/O, fitting, Tula GrPPI and logging |
 | `kids::kids` | Existing `KidsData`/solver/PSD integration | Existing Tula components plus the new core and I/O |
 | `kidscpp` executable | CLI11 options and strict YAML jobs | Workflow, CLI11 >=2.4 |
 
@@ -191,7 +193,7 @@ kidscpp sweep tune.nc -o reduced.nc --block-output blocks.ecsv \
 kidscpp run job.yaml
 ```
 
-The CLI has no fitter command. Sequential execution defaults to one thread per
+The `fit` command is specified in [fitting.md](fitting.md). Sequential execution defaults to one thread per
 process. `thr` and compiled-in `omp` use GrPPI; the numerical core can also be
 invoked from existing GrPPI patterns. NetCDF calls occur serially; only numerical
 chunks run in parallel. A file solve loads at most `chunk_samples * threads`
@@ -255,11 +257,14 @@ allows this estimate to select a rolling tail, labelled with completion source
 is useful acquisition policy; it is not a producer commit marker.
 
 Calibration ECSV is a deliberately bounded scalar-numeric profile: space or
-comma delimiter, named `f_in` and the eleven model fields, and integer
+comma delimiter, named `f_in` and schema-described model fields, and integer
 `chan` (`channel_id` remains an accepted legacy alias). Both names together are
 ambiguous and rejected. Scalar float32/float64/int32/int64 numeric columns are supported.
 Frequency columns accept absent units (canonical Hz), Hz, kHz, MHz, or GHz.
-Other model coefficients must have absent/dimensionless units in this profile.
+For gainlintrend, other coefficients use absent/dimensionless units. Unknown models
+retain their declared units and parameter count but cannot be numerically solved.
+See [the model descriptor contract](fitting.md#fit-01a--model-schema-on-disk);
+unversioned legacy inputs alone infer the eleven-parameter v1 profile.
 Unsupported compound-unit conversions, serialized/masked columns and malformed
 numeric cells fail explicitly. NaN/Inf model cells remain in their channel slots
 and are classified during preparation. Optional `flag` must be an integral,
@@ -450,7 +455,8 @@ The legacy CLI also performs fitting (and VNA finding) while producing its
 processed sweeps. Here the comparison covers the resulting mean I/Q and frequency
 arrays and uses its fit parameters as common solver input. It does **not** establish
 equivalence of fitting, finding, uncertainties, PSD diagnostics or serialized
-product schemas. The new CLI has no fitting operation yet. Recorded wall times
+product schemas. This historical check predates the fitting operation; see
+[fitting.md](fitting.md) for the current v1 parity audit. Recorded wall times
 are diagnostic only: these commands perform different amounts of work, so they
 are not a performance benchmark. Fractional accumulation ratios and the legacy
 early-observation normalization override were not exercised by these fixtures.
@@ -522,9 +528,9 @@ The CLI/workflow defaults to the latest completed sweep, with the caller's
 post-block invocation providing completion evidence (see the rolling contract
 below). Future reserved header slots may be present without acquired data and
 are not interpreted as completed blocks. Low-level multi-block
-reduction and full acquisition axis exports remain available. The new CLI still
-does not run the nonlinear fitter or publish a fresh acquisition `tune.txt`;
-the row-preserving v1 fitter's final integration remains separate work.
+reduction and full acquisition axis exports remain available. At this audit
+stage the CLI did not yet publish a fresh fit. The subsequent native fitter
+integration is now specified in [fitting.md](fitting.md).
 
 Validation after the correction:
 

@@ -1,23 +1,18 @@
 #pragma once
 
 #include "types.h"
+#include "model_schema.h"
 #include <array>
 #include <optional>
 #include <string>
 
 namespace kids::reduction {
 
-// The scientific model schema is independent of I/O and execution policy.
-struct S21WithGainLinTrend {
-    static constexpr std::array<std::string_view, 11> parameter_names{
-        "fp",    "Qr",     "Qc",     "fr",         "A",         "normI",
-        "normQ", "slopeI", "slopeQ", "interceptI", "interceptQ"};
-};
-
 struct Calibration {
     std::vector<Index> channels;
     Eigen::VectorXd f_in_hz;
-    Matrix parameters; // (channel, parameter), ordered by parameter_names
+    ModelSchema model;
+    Matrix parameters; // (channel, parameter), ordered by model.parameters
     std::optional<double> accumlen;
     std::string source;
     Eigen::VectorXd f_out_hz; // optional recorded fit output; not this reduction's result

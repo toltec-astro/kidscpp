@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.25)
+project(kidscpp_installed_fitting LANGUAGES CXX)
+find_package(kidscpp CONFIG REQUIRED COMPONENTS fitting)
+add_executable(installed_fitting main.cpp)
+target_link_libraries(installed_fitting PRIVATE kids::fitting)
+enable_testing()
+add_test(NAME installed_fitting COMMAND installed_fitting)
