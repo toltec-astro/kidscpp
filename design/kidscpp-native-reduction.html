@@ -1065,21 +1065,26 @@
 <table>
 <thead>
 <tr>
-<th>Workers / process</th>
+<th>Executable / workers</th>
 <th style="text-align:right">Median burst</th>
-<th style="text-align:right">Max job RSS</th>
+<th style="text-align:right">Peak / process</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>1</td>
-<td style="text-align:right">0.918 s</td>
-<td style="text-align:right">45.9 MiB</td>
+<td>Legacy / 1</td>
+<td style="text-align:right">1.127 s</td>
+<td style="text-align:right">38.9 MiB</td>
 </tr>
 <tr>
-<td>2</td>
-<td style="text-align:right">0.779 s</td>
-<td style="text-align:right">46.4 MiB</td>
+<td>v3 / 1</td>
+<td style="text-align:right">0.979 s</td>
+<td style="text-align:right">46.0 MiB</td>
+</tr>
+<tr>
+<td>v3 / 2</td>
+<td style="text-align:right">0.806 s</td>
+<td style="text-align:right">46.5 MiB</td>
 </tr>
 </tbody>
 </table>
@@ -1090,27 +1095,27 @@
 <thead>
 <tr>
 <th>Stage · one worker</th>
-<th style="text-align:right">Median / job</th>
+<th style="text-align:right">Median / process</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>Open + identify + read + reduce</td>
-<td style="text-align:right">16.5 ms¹</td>
+<td style="text-align:right">18.2 ms¹</td>
 </tr>
 <tr>
 <td>Gainlintrend fitting</td>
-<td style="text-align:right">478.8 ms</td>
+<td style="text-align:right">518.8 ms</td>
 </tr>
 <tr>
 <td>ECSV output</td>
-<td style="text-align:right">6.0 ms</td>
+<td style="text-align:right">5.9 ms</td>
 </tr>
 </tbody>
 </table>
 <p>Fitting dominates this workload. The acquisition default remains one worker per process.</p>
 </div></div>
-<p class="note">Local macOS arm64, 12 logical CPUs; three warm-cache bursts per setting. ¹ Sum of stage medians from a separate installed-core profiler. CLI latency includes process startup and exit. Acquisition-host and full 13-ROACH measurements remain open.</p>
+<p class="note">Local macOS arm64, 12 logical CPUs; three warm-cache runs per setting, with overlapping legacy/v3 one-worker ranges. ¹ Sum of stage medians from a separate profiler. Acquisition-host and full 13-ROACH measurements remain open.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
 </foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="25" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="25" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">

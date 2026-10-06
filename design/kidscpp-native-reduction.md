@@ -545,10 +545,11 @@ The next file allocates its layout from the model descriptor. Names and dimensio
 
 ### Standalone CLI bursts
 
-| Workers / process | Median burst | Max job RSS |
+| Executable / workers | Median burst | Peak / process |
 |---|---:|---:|
-| 1 | 0.918 s | 45.9 MiB |
-| 2 | 0.779 s | 46.4 MiB |
+| Legacy / 1 | 1.127 s | 38.9 MiB |
+| v3 / 1 | 0.979 s | 46.0 MiB |
+| v3 / 2 | 0.806 s | 46.5 MiB |
 
 13 distinct files across 11 ROACHs and three observations. Each configuration fits its latest completed sweep.
 
@@ -556,17 +557,17 @@ The next file allocates its layout from the model descriptor. Names and dimensio
 
 ### Where the time goes
 
-| Stage · one worker | Median / job |
+| Stage · one worker | Median / process |
 |---|---:|
-| Open + identify + read + reduce | 16.5 ms¹ |
-| Gainlintrend fitting | 478.8 ms |
-| ECSV output | 6.0 ms |
+| Open + identify + read + reduce | 18.2 ms¹ |
+| Gainlintrend fitting | 518.8 ms |
+| ECSV output | 5.9 ms |
 
 Fitting dominates this workload. The acquisition default remains one worker per process.
 
 </div></div>
 
-<p class="note">Local macOS arm64, 12 logical CPUs; three warm-cache bursts per setting. ¹ Sum of stage medians from a separate installed-core profiler. CLI latency includes process startup and exit. Acquisition-host and full 13-ROACH measurements remain open.</p>
+<p class="note">Local macOS arm64, 12 logical CPUs; three warm-cache runs per setting, with overlapping legacy/v3 one-worker ranges. ¹ Sum of stage medians from a separate profiler. Acquisition-host and full 13-ROACH measurements remain open.</p>
 
 ---
 

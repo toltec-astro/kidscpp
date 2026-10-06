@@ -417,3 +417,34 @@ displayed C++/CLI/YAML examples compile and run; the acquisition profiling
 consumer builds against the installed API. Slide 27 was inspected at both
 browser sizes and in PDF; all 27 slide bounds, offline and navigation checks pass.
 Logs are `/tmp/kids-underscore-{native-tests,python-tests,parity,slide-examples,slides-check}.log`.
+
+## Committed acquisition benchmark — October 6, 2026
+
+The API, scientific-contract corrections, bindings and underscore CLI were
+committed as **`6875806`** on `v3.x`. The native Release installation was rebuilt
+with that clean revision embedded before measurement. The
+[comparison report](benchmarks/acquisition-13/legacy-v3-6875806-macos.md) and
+[raw measurements](benchmarks/acquisition-13/legacy-v3-6875806-macos.json) compare
+the actual legacy executable, current CLI and an installed production-API
+profiling consumer. No builds, tests or slide rendering ran during timing.
+
+- Thirteen distinct inputs contain **6,015 channels**. Input order and fit flags
+  match legacy; maximum handoff-frequency difference is **0.177204 Hz**. Every
+  timed output is checked against its sequential reference. Input hashes remain
+  unchanged. This is 11 represented ROACHs, not a complete 13-ROACH observation.
+- Three warm-cache repetitions give median thirteen-process completion of
+  **1.127 s** (legacy), **0.979 s** (v3, one worker), and **0.806 s** (v3, two
+  workers). Maximum process RSS is **38.9 / 46.0 / 46.5 MiB**, respectively.
+  Overlapping one-worker timing ranges and dependency-stack differences limit
+  causal/performance claims. The default worker count is unchanged.
+- During native one-worker bursts, median fitting is **518.8 ms** per process,
+  while open/identify/read/reduce stage medians sum to **18.2 ms**. Fitting is the
+  next profiling target; no scientific tuning or kernel optimization was added.
+- The [Python handoff](python-parity-handoff.md) collects the stable contract,
+  optional borrowed-buffer API, existing parity gate and remaining independent
+  Python comparisons. The Python repository was not changed.
+- Slide 24 now shows this measured comparison. It was visually checked at
+  desktop/laptop sizes and in PDF; all 27 bounds, offline/navigation/presenter
+  checks pass. The CLI examples on slide 27 remain verified with underscore
+  spelling. Logs: `/tmp/kids-acquisition-comparison.log` and
+  `/tmp/kids-acquisition-slides-check.log`.

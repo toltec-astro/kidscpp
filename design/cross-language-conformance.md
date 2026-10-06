@@ -34,6 +34,9 @@ benchmarks below retain their historical names.
 
 ## Start here for the Python implementation
 
+The [checkpoint handoff](python-parity-handoff.md) collects the current API,
+scientific requirements, installed parity gate and remaining Python work.
+
 1. Implement acquisition indexing and its diagnostics in the low-level Python
    namespace. The block-table/probe-axis builders and reducers must consume the
    same index; do not redetect blocks in a later SweepCheck or fitter stage.

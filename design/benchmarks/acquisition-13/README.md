@@ -1,5 +1,10 @@
 # Thirteen independent acquisition processes
 
+The current `6875806` checkpoint has a new
+[legacy/v3 serial and concurrent comparison](legacy-v3-6875806-macos.md), with
+per-process memory, native stage attribution and product checks. The measurements
+below remain the earlier `fd4c558` record.
+
 Measured October 6, 2026 on macOS arm64 with 12 logical CPUs, Clang 20 Release
 `-O3 -DNDEBUG`, Eigen 3.4 and Ceres 2.2. Scientific code is the `fd4c558` API
 checkpoint. No scientific kernel or default worker count changed for this test.
