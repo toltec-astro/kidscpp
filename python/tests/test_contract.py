@@ -7,7 +7,7 @@ import sys
 import numpy as np
 import pytest
 import yaml
-from kidscpp import reduction as kr
+from kidscpp import reduce as kr
 
 FIXTURES = Path(__file__).resolve().parents[2] / "tests/conformance"
 ACQ = yaml.safe_load((FIXTURES / "acquisition-v1.yaml").read_text())
@@ -33,7 +33,7 @@ def index_case(case):
     if "data_kind" in case:
         columns = {name: getattr(index.block_table, name) for name in index.block_table.units}
         columns["data_kind"] = np.asarray(case["data_kind"], dtype=np.int64)
-        index = kr.AcquisitionIndex(index.samples, kr.BlockIndexTable(**columns), index.probe_axis)
+        index = kr.BlockIndex(index.samples, kr.BlockIndexTable(**columns), index.probe_axis)
     return index
 
 
@@ -42,15 +42,15 @@ def expectations(case):
 
 
 def check_sweep(case, index, center):
-    plan = kr.prepare_sweep(index, case["channels"], case.get("selected_channels", []))
-    result = kr.reduce_sweep(np.asarray(case["i"], dtype=float), np.asarray(case["q"], dtype=float),
-                             plan, np.asarray(case["tone_hz"], dtype=float), center)
+    reduce = kr.SweepReduce(kr.SweepReduceConfig(channels=case.get("selected_channels", [])))
+    result = reduce(np.asarray(case["i"], dtype=float), np.asarray(case["q"], dtype=float),
+                             index, case["channels"], np.asarray(case["tone_hz"], dtype=float), center)
     expected = case["expected"]
     for name in ("i", "q", "frequency_hz"):
         match(getattr(result, name), expected[name])
     match(result.std_i**2, expected["variance_i"])
     assert result.acquired == expected["acquired"]
-    assert [b.probes for b in plan.bins] == expected["bin_probes"]
+    assert [b.probes for b in result.bins] == expected["bin_probes"]
     return result
 
 
@@ -123,16 +123,16 @@ def test_sweep_fixture_and_owned_views():
         array[0, 0] = 42
 
 
-def calibration_case():
+def model_params_case():
     case = NUMERIC["solve"]
-    return kr.Calibration(case["channels"], np.asarray(case["f_in_hz"], dtype=float),
+    return kr.ModelParamsTable(case["channels"], np.asarray(case["f_in_hz"], dtype=float),
                           kr.gainlintrend_schema(), np.asarray(case["parameters"], dtype=float))
 
 
 def test_solve_fixture_schema_reordering_and_chunks():
     case = NUMERIC["solve"]
-    calibration = calibration_case()
-    prepared = kr.prepare_calibration(calibration, case["channels"])
+    model_params = model_params_case()
+    prepared = kr.TimeStreamSolver(model_params, case["channels"])
     i, q = (np.asarray(case[name], dtype=float) for name in ("i", "q"))
     result = kr.solve_timestream(i, q, prepared, case["normalization"])
     match(result.x, case["expected"]["x"])
@@ -141,27 +141,27 @@ def test_solve_fixture_schema_reordering_and_chunks():
     np.testing.assert_array_equal(result.flags, case["expected"]["flags"])
     pieces = [kr.solve_timestream(i[a:b], q[a:b], prepared) for a, b in ((0, 1), (1, 4))]
     match(np.concatenate([p.x for p in pieces]), result.x)
-    schema = kr.ModelSchema(calibration.model.name, calibration.model.version,
-                            list(reversed(calibration.model.parameters)))
-    reordered = kr.Calibration(calibration.channels, calibration.f_in_hz, schema,
-                              calibration.parameters[:, ::-1].copy())
-    other = kr.solve_timestream(i, q, kr.prepare_calibration(reordered, case["channels"]))
+    schema = kr.ModelSchema(model_params.model.name, model_params.model.version,
+                            list(reversed(model_params.model.parameters)))
+    reordered = kr.ModelParamsTable(model_params.channels, model_params.f_in_hz, schema,
+                              model_params.parameters[:, ::-1].copy())
+    other = kr.solve_timestream(i, q, kr.TimeStreamSolver(reordered, case["channels"]))
     match(other.x, result.x)
     assert kr.iq_normalization(2097152, 524288) == 4
     with pytest.raises(kr.ReductionError) as exc:
-        kr.prepare_calibration(calibration, [999])
+        kr.TimeStreamSolver(model_params, [999])
     assert exc.value.code == "selection"
 
 
-def test_calibration_copies_inputs_and_preserves_unknown_schema():
+def test_model_params_copies_inputs_and_preserves_unknown_schema():
     parameters = np.ones((1, 3))
     schema = kr.ModelSchema("FutureModel", 8, [kr.ParameterColumn(n, "Hz") for n in ("a", "b", "c")])
-    cal = kr.Calibration([9], np.array([100.]), schema, parameters)
+    cal = kr.ModelParamsTable([9], np.array([100.]), schema, parameters)
     parameters[:] = 20
     np.testing.assert_array_equal(cal.parameters, np.ones((1, 3)))
     kr.validate_model_schema(cal.model)
     with pytest.raises(kr.ReductionError) as exc:
-        kr.prepare_calibration(cal, [9])
+        kr.TimeStreamSolver(cal, [9])
     assert exc.value.code == "calibration"
 
 
@@ -179,19 +179,19 @@ def test_axis_identity_columns_reject_lossy_conversion():
 
 
 def test_array_boundary_requires_explicit_conversion():
-    plan = kr.prepare_sweep(kr.index_sweep(np.array([100., 101., 102.])), [0, 1])
+    index = kr.index_sweep(np.array([100., 101., 102.]))
     x = np.arange(6.).reshape(3, 2)
     tone = np.zeros((1, 2))
     for invalid in (x.astype(np.float32), x.astype(np.int64), np.asfortranarray(x), x[:, ::-1]):
         with pytest.raises(TypeError):
-            kr.reduce_sweep(invalid, x, plan, tone, 100.)
+            kr.SweepReduce()(invalid, x, index, [0, 1], tone, 100.)
     with pytest.raises(TypeError):
         kr.index_sweep(np.array([100], dtype=np.int64))
     with pytest.raises(TypeError):
-        kr.inspect_packets(plan.index, np.array([-1, 0, 1], dtype=np.int64))
+        kr.inspect_packets(index, np.array([-1, 0, 1], dtype=np.int64))
     # Borrowing read-only input is supported and no input is mutated.
     x.flags.writeable = False
-    result = kr.reduce_sweep(x, x, plan, tone, 100.)
+    result = kr.SweepReduce()(x, x, index, [0, 1], tone, 100.)
     np.testing.assert_array_equal(result.i, x)
 
 

@@ -35,25 +35,37 @@ schema, use Eigen::Index and contiguous Eigen columns, and are embedded in NetCD
 with optional Tula-compatible ECSV exports. `--log-level` controls Tula diagnostics
 on stderr.
 
+## Processing API
+
+Use `kids::reduce` for processing operations. Headers are organized under
+`kids/data/` (arrays, block/axis tables and views), `kids/model/` (schemas and
+scalar-templated equations), `kids/reduce/` (steps and file jobs), and `kids/io/`
+(native reader and product writers). Build targets isolate dependency costs;
+`kids::workflow` links the optional file/GrPPI drivers in `kids::reduce`.
+See the [architecture review](design/architecture-review.md) and
+[slides](design/kidscpp-native-reduction.html).
+
 ## Ownership boundary
 
 Kidscpp owns:
 
 - raw TolTEC NetCDF metadata inspection;
 - file-slice to `KidsData<RawTimeStream>` conversion;
-- sweep indexing, probe/bin plans and Eigen mean/stddev reduction;
-- explicit calibration preparation and timestream inverse solving;
+- `BlockIdentify`, block/axis tables and `SweepReduce` with Eigen mean/stddev;
+- `ModelParamsTable`, `TimeStreamSolver` and `TimestreamReduce`;
 - native Ceres gainlintrend fitting with static model equations and row-preserving tune reports;
 - standalone `kidscpp solve`, `sweep`, `fit`, `status` and `run` commands; and
-- installed `kids::reduction`, `kids::fitting`, `kids::io`, `kids::workflow` and `kids::kids` targets.
+- installed `kids::reduce`, `kids::fitting`, `kids::io`, `kids::workflow` and `kids::kids` targets.
 
 Citlali selects observation files and sample slices, then calls the Kidscpp
-reader and solver APIs. The new numerical core contains no file discovery or
-workflow configuration. Existing CRTP/model/data-kind interfaces remain. The native fitter and its
+reader and solver APIs. The numerical core consumes explicit arrays and axes. File workflows run
+`BlockIdentify → SweepReduce/TimestreamReduce → DataProdOutput`; sweep fitting adds
+`SweepFitter` before output. Small CRTP signal views and model equations retain
+static dispatch. The Citlali compatibility API remains available. The native fitter and its
 scientific/output contract are described in [design/fitting.md](design/fitting.md);
 Python can retain its independent implementation.
 
-**Caller migration is required:** directory-based calibration discovery and
+**Caller migration is required:** directory-based model parameters discovery and
 silent fallback have been removed. Supply an exact ECSV file or header model,
 explicit channel alignment, and normalization metadata or a divisor. Citlali
 and Tolteca caller changes are outside this Kidscpp-only implementation.
@@ -71,12 +83,12 @@ closure.
 To use only the numerical core, without discovering Tula or NetCDF:
 
 ```cmake
-find_package(kidscpp CONFIG REQUIRED COMPONENTS reduction)
-target_link_libraries(my_target PRIVATE kids::reduction)
+find_package(kidscpp CONFIG REQUIRED COMPONENTS reduce)
+target_link_libraries(my_target PRIVATE kids::reduce)
 ```
 
 ```console
-kidscpp solve timestream.nc -o solved.nc --calibration-accumlen 524288
+kidscpp solve timestream.nc -o solved.nc --model-params-accumlen 524288
 kidscpp sweep tune.nc -o reduced.nc --block-output blocks.ecsv \
   --chan-output chans.ecsv --probe-output probes.ecsv
 kidscpp status tune.nc
@@ -84,13 +96,13 @@ kidscpp sweep tune.nc -o rolling.nc --rolling
 kidscpp run job.yaml
 ```
 
-The first example explicitly declares the calibration accumulation length;
+The first example explicitly declares the model parameters accumulation length;
 choose the value appropriate to the supplied model. The CLI requires CLI11
 >=2.4 at build time (`KIDS_BUILD_CLI=OFF` disables it). Dependencies remain
 package managed, with no vendoring or configure-time downloads.
 
 Acquisition defaults preserve every input tone in its original order, including
-failed fits. Source fit flags and calibration-status flags are retained; an
+failed fits. Source fit flags and model parameters-status flags are retained; an
 unusable inverse produces flagged NaN in that channel, without dropping it or
 aborting the other channels. By default, `sweep` uses the acquisition subprocess
 contract: the caller confirms that the last acquired block has finished.
@@ -139,7 +151,7 @@ spack -e "$TOLTECA_CPP_ENV" install --test=root --overwrite kidscpp
 
 Select `development/linux-gcc14` or `development/linux-llvm20` in
 `location.yaml`; both use C++23. The complete development suite has 40 tests covering
-indexing, reduction, calibration, flags, metadata and slice ingestion, ECSV,
+indexing, reduction, model parameters, flags, metadata and slice ingestion, ECSV,
 YAML/CLI, growing-file lifecycle status, distributed packet loss, GrPPI execution,
 product serialization, legacy solver migration,
 PSD construction and independent conformance fixtures. When the exact sibling

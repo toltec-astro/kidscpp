@@ -22,10 +22,10 @@ def main():
     report = {}
     with tempfile.TemporaryDirectory(prefix="kidscpp-validation-") as temp:
         temp = pathlib.Path(temp)
-        # The historical fixture's calibration is known to use 2**19; pass
+        # The historical fixture's model_params is known to use 2**19; pass
         # this explicitly. There is no historical default in the native core.
         subprocess.run([str(exe), "solve", str(timestream), "-o", str(temp / "time.nc"),
-                        "--calibration-accumlen", "524288", "--chunk-samples", "1024"], check=True)
+                        "--model-params-accumlen", "524288", "--chunk-samples", "1024"], check=True)
         with netCDF4.Dataset(timestream) as raw, netCDF4.Dataset(temp / "time.nc") as out:
             names = [bytes(row).split(b"\0")[0].decode().strip()
                      for row in raw["Header.Toltec.ModelParamsHeader"][:]]

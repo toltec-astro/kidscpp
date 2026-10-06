@@ -1,4 +1,4 @@
-#include <kids/reduction/fit.h>
+#include <kids/reduce/fit.h>
 #include <complex>
 #include <vector>
 int main() {
@@ -11,7 +11,7 @@ int main() {
         i.push_back(y.real());
         q.push_back(y.imag());
     }
-    kids::reduction::FitOptions options;
-    auto result = kids::reduction::fit_channel(f, i, q, 500e6, options);
+    kids::reduce::FitOptions options;
+    auto result = kids::reduce::fit_channel(f, i, q, 500e6, options);
     return result.diagnostics.converged && std::abs(result.f_out - 500001000) < 1 ? 0 : 1;
 }

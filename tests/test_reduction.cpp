@@ -1,15 +1,15 @@
 #include <complex>
 #include <gtest/gtest.h>
-#include <kids/reduction/sweep.h>
-#include <kids/reduction/acquisition.h>
-#include <kids/reduction/timestream.h>
-#include <kids/reduction/model.h>
+#include <kids/reduce/sweep.h>
+#include <kids/data/acquisition.h>
+#include <kids/reduce/timestream.h>
+#include <kids/model/gainlintrend.h>
 #include <limits>
 
-namespace kr = kids::reduction;
+namespace kr = kids::reduce;
 namespace {
-kr::Calibration calibration() {
-    kr::Calibration c;
+kr::ModelParamsTable model_params() {
+    kr::ModelParamsTable c;
     c.model = kr::S21WithGainLinTrend::schema();
     c.channels = {9, 3};
     c.f_in_hz.resize(2);
@@ -53,17 +53,18 @@ TEST(Reduction, AcquisitionLifecycleIsIndependentOfCoverageAndBlockKind) {
 TEST(Reduction, SweepWindowDoesNotRequireUnselectedOrOngoingSamples) {
     const std::vector<double> lo{100, 102, 100, 102, 100};
     auto index = kr::index_sweep(lo, {.sample_origin = 40});
-    auto plan = kr::prepare_sweep(index, std::vector<kr::Index>{0}, {}, std::vector<kr::Index>{1});
+    const std::vector<kr::Index> channels{0};
+    kr::SweepReduce reduce({.blocks = {1}, .uncertainty = false});
     kr::Matrix i(2, 1), q(2, 1), tones(3, 1);
     i << 10, 20;
     q << 30, 40;
     tones << 1, 2, 3;
-    auto out = kr::reduce_sweep(i, q, plan, tones, 100, false, kr::SampleRange{42, 44});
+    auto out = reduce(i, q, index, channels, tones, 100, kr::SampleRange{42, 44});
     EXPECT_TRUE(out.i.isApprox(i, 0));
     EXPECT_TRUE(out.q.isApprox(q, 0));
     EXPECT_EQ(out.frequency_hz(0, 0), 102);
     EXPECT_EQ(out.frequency_hz(1, 0), 104);
-    EXPECT_THROW((void)kr::reduce_sweep(i, q, plan, tones, 100, false, kr::SampleRange{43, 45}), kr::Error);
+    EXPECT_THROW((void)reduce(i, q, index, channels, tones, 100, kr::SampleRange{43, 45}), kr::Error);
 }
 
 TEST(Reduction, SweepCompletionHeuristicAllowsDistributedPacketLoss) {
@@ -126,12 +127,12 @@ TEST(Reduction, MissingSamplesAndWholeDwellsKeepReceivedFrequencyIqPairs) {
                                                std::vector<kr::SweepExpectation>{{0, 5, 2}});
     EXPECT_EQ(status.blocks[0].sweep_coverage->short_probes, 1);
     EXPECT_EQ(status.blocks[0].sweep_coverage->absent_probes, 1);
-    auto plan = kr::prepare_sweep(index, std::vector<kr::Index>{0});
+    const std::vector<kr::Index> channels{0};
     kr::Matrix i(7, 1), q(7, 1), tones(1, 1);
     i << 10, 12, 20, 30, 34, 50, 54;
     q = -i;
     tones << 7;
-    const auto out = kr::reduce_sweep(i, q, plan, tones, 100);
+    const auto out = kr::SweepReduce{}(i, q, index, channels, tones, 100);
     ASSERT_EQ(out.i.rows(), 4); // No invented point at the missing frequency.
     const std::vector<double> means{11, 20, 32, 52}, frequencies{107, 109, 111, 115};
     for (int b = 0; b < 4; ++b) {
@@ -167,12 +168,12 @@ TEST(Reduction, IndexKeepsAbsoluteSpansAndExplicitBoundaries) {
     // Editing a column updates row access immediately; there is no row cache.
     columns.probe_axis.sample_end(0) = 41;
     EXPECT_EQ(columns.probe_axis[0].samples.end, 41);
-    EXPECT_THROW((void)kr::prepare_sweep(columns, std::vector<kr::Index>{0}), kr::Error);
+    EXPECT_THROW((void)kr::validate_index(columns), kr::Error);
     columns = kr::index_sweep(lo);
     columns.probe_axis.step.resize(0);
-    EXPECT_THROW((void)kr::prepare_sweep(columns, std::vector<kr::Index>{0}), kr::Error);
+    EXPECT_THROW((void)kr::validate_index(columns), kr::Error);
     EXPECT_THROW(
-        (void)kr::prepare_sweep(idx, std::vector<kr::Index>{0}, {}, std::vector<kr::Index>{-1}),
+        (void)kr::SweepReduce({.blocks = {-1}})(kr::Matrix::Zero(6, 1), kr::Matrix::Zero(6, 1), idx, std::vector<kr::Index>{0}, kr::Matrix::Zero(2, 1), 100),
         kr::Error);
 }
 
@@ -182,7 +183,7 @@ TEST(Reduction, ValidatedProbesAreMaximalWithinEachBlock) {
     index.probe_axis.f_sweep(1) = 0;
     EXPECT_THROW(kr::validate_index(index), kr::Error);
     EXPECT_THROW((void)kr::inspect_acquisition(index), kr::Error);
-    EXPECT_THROW((void)kr::prepare_sweep(index, std::vector<kr::Index>{0}), kr::Error);
+    EXPECT_THROW((void)kr::validate_index(index), kr::Error);
     // An explicit block boundary still separates two probes at the same LO.
     index = kr::index_sweep(std::vector<double>{100, 100}, {},
                            std::vector<kr::SampleRange>{{0, 1}, {1, 2}});
@@ -198,16 +199,16 @@ TEST(Reduction, ValidatedProbesAreMaximalWithinEachBlock) {
     }
 }
 
-TEST(Reduction, FrequencyAndDwellPlansPreserveChannelIdentity) {
+TEST(Reduction, FrequencyAndDwellReductionPreservesChannelIdentity) {
     const std::vector<double> lo{100, 100, 102, 100};
     const std::vector<kr::Index> channels{9, 3}, selected{3, 9};
     auto idx = kr::index_sweep(lo, {.split_resets = false});
-    auto plan = kr::prepare_sweep(idx, channels, selected);
+    kr::SweepReduce reduce({.channels = selected});
     kr::Matrix i(4, 2);
     i << 1, 10, 3, 30, 5, 50, 8, 80;
     kr::Matrix q = -i, tones(1, 2);
     tones << 7, 11;
-    auto out = kr::reduce_sweep(i, q, plan, tones, 100);
+    auto out = reduce(i, q, idx, channels, tones, 100);
     ASSERT_EQ(out.i.rows(), 2);
     EXPECT_DOUBLE_EQ(out.i(0, 0), 40);
     EXPECT_DOUBLE_EQ(out.i(0, 1), 4);
@@ -216,26 +217,25 @@ TEST(Reduction, FrequencyAndDwellPlansPreserveChannelIdentity) {
     EXPECT_EQ(out.finite_i(0, 0), 3);
     EXPECT_DOUBLE_EQ(out.frequency_hz(0, 0), 111);
     EXPECT_DOUBLE_EQ(out.frequency_hz(1, 1), 109);
-    auto dwell = kr::prepare_sweep(idx, channels, {}, {}, kr::SweepGrouping::dwell);
-    auto d = kr::reduce_sweep(i, q, dwell, tones, 100, false);
+    auto d = kr::SweepReduce({.grouping = kr::SweepGrouping::dwell, .uncertainty = false})(i, q, idx, channels, tones, 100);
     EXPECT_EQ(d.i.rows(), 3);
     EXPECT_EQ(d.std_i.size(), 0);
     EXPECT_DOUBLE_EQ(d.i(2, 0), 8);
     i(0, 1) = std::numeric_limits<double>::quiet_NaN();
-    out = kr::reduce_sweep(i, q, plan, tones, 100);
+    out = reduce(i, q, idx, channels, tones, 100);
     EXPECT_TRUE(std::isnan(out.i(0, 0)));
     EXPECT_EQ(out.finite_i(0, 0), 2);
     EXPECT_DOUBLE_EQ(out.q(0, 0), -40);
-    EXPECT_THROW((void)kr::prepare_sweep(idx, channels, std::vector<kr::Index>{3, 3}), kr::Error);
-    plan.bins[0].spans[0].end = 1000;
-    EXPECT_THROW((void)kr::reduce_sweep(i, q, plan, tones, 100), kr::Error);
+    EXPECT_THROW((void)kr::SweepReduce({.channels = {3, 3}})(i, q, idx, channels, tones, 100), kr::Error);
+    idx.probe_axis.sample_end(0) = 1000;
+    EXPECT_THROW((void)reduce(i, q, idx, channels, tones, 100), kr::Error);
 }
 
 TEST(Reduction, SolverMatchesIndependentComplexInverseAndChunking) {
-    auto c = calibration();
+    auto c = model_params();
     const std::vector<kr::Index> channels{3, 9};
-    auto prepared = kr::prepare_calibration(c, channels);
-    EXPECT_EQ(prepared.calibration().channels, channels);
+    auto prepared = kr::TimeStreamSolver(c, channels);
+    EXPECT_EQ(prepared.model_params().channels, channels);
     kr::Matrix i(7, 2), q(7, 2);
     for (int s = 0; s < 7; ++s) {
         i.row(s).setConstant(10 + s);
@@ -246,8 +246,8 @@ TEST(Reduction, SolverMatchesIndependentComplexInverseAndChunking) {
     const auto out = kr::solve_timestream(i, q, prepared, norm);
     for (int s = 0; s < 7; ++s) {
         for (int ch = 0; ch < 2; ++ch) {
-            const auto p = prepared.calibration().parameters.row(ch);
-            const auto df = prepared.calibration().f_in_hz(ch) - p(0);
+            const auto p = prepared.model_params().parameters.row(ch);
+            const auto df = prepared.model_params().f_in_hz(ch) - p(0);
             const auto z = (std::complex<double>{i(s, ch), q(s, ch)} / norm -
                             std::complex<double>{p(9) + df * p(7), p(10) + df * p(8)}) /
                            std::complex<double>{p(5), p(6)};
@@ -275,9 +275,9 @@ TEST(Reduction, SolverMatchesIndependentComplexInverseAndChunking) {
     EXPECT_EQ(empty.x.cols(), 2);
 }
 
-TEST(Reduction, PreservesBadCalibrationChannelsAndFlagsInvalidResponses) {
-    auto c = calibration();
-    auto p = kr::prepare_calibration(c, c.channels);
+TEST(Reduction, PreservesBadModelParamsTableChannelsAndFlagsInvalidResponses) {
+    auto c = model_params();
+    auto p = kr::TimeStreamSolver(c, c.channels);
     kr::Matrix i(2, 2), q(2, 2);
     i.row(0) = p.coefficients().row(0);
     q.row(0) = p.coefficients().row(1);
@@ -293,9 +293,9 @@ TEST(Reduction, PreservesBadCalibrationChannelsAndFlagsInvalidResponses) {
     EXPECT_EQ(out.flags(0, 0), kr::nonfinite_output);
     EXPECT_TRUE(std::isnan(out.x(0, 0)));
     EXPECT_THROW((void)kr::iq_normalization(1, 0), kr::Error);
-    EXPECT_THROW((void)kr::prepare_calibration(c, std::vector<kr::Index>{77}), kr::Error);
+    EXPECT_THROW((void)kr::TimeStreamSolver(c, std::vector<kr::Index>{77}), kr::Error);
     c.parameters(0, 2) = 0;
-    p = kr::prepare_calibration(c, c.channels);
+    p = kr::TimeStreamSolver(c, c.channels);
     EXPECT_EQ(p.flags()(0), kr::nonphysical_model | kr::unusable_model);
     i.setConstant(10);
     q.setConstant(3);
@@ -303,32 +303,51 @@ TEST(Reduction, PreservesBadCalibrationChannelsAndFlagsInvalidResponses) {
     EXPECT_EQ(out.x.cols(), 2);
     EXPECT_TRUE(out.x.col(0).array().isNaN().all());
     EXPECT_TRUE(out.x.col(1).allFinite());
-    EXPECT_EQ(out.flags(0, 0), kr::invalid_calibration);
-    EXPECT_NO_THROW((void)kr::prepare_calibration(c, std::vector<kr::Index>{3}));
+    EXPECT_EQ(out.flags(0, 0), kr::invalid_model);
+    EXPECT_NO_THROW((void)kr::TimeStreamSolver(c, std::vector<kr::Index>{3}));
     c.channels[1] = c.channels[0];
-    EXPECT_THROW((void)kr::prepare_calibration(c, c.channels), kr::Error);
+    EXPECT_THROW((void)kr::TimeStreamSolver(c, c.channels), kr::Error);
 }
 
 TEST(Reduction, FitQualityDoesNotDropOrInvalidateComputableChannels) {
-    auto cal = calibration();
+    auto cal = model_params();
     cal.fit_flags = {256, 64};
     cal.f_out_hz = cal.f_in_hz;
     kr::Matrix i = kr::Matrix::Constant(2, 2, 10), q = kr::Matrix::Constant(2, 2, 3);
-    auto good = kr::solve_timestream(i, q, kr::prepare_calibration(cal, cal.channels));
+    auto good = kr::solve_timestream(i, q, kr::TimeStreamSolver(cal, cal.channels));
     cal.parameters(0, 1) = -200; // Qr is not an operand of the inverse.
-    auto prepared = kr::prepare_calibration(cal, cal.channels);
+    auto prepared = kr::TimeStreamSolver(cal, cal.channels);
     EXPECT_EQ(prepared.flags()(0), kr::nonphysical_model);
-    EXPECT_EQ(prepared.calibration().fit_flags, cal.fit_flags);
+    EXPECT_EQ(prepared.model_params().fit_flags, cal.fit_flags);
     auto out = kr::solve_timestream(i, q, prepared);
     EXPECT_TRUE(out.x.isApprox(good.x, 0));
     EXPECT_TRUE(out.r.isApprox(good.r, 0));
     EXPECT_TRUE((out.flags.array() == 0).all());
-    auto reversed = kr::prepare_calibration(cal, std::vector<kr::Index>{3, 9});
-    EXPECT_EQ(reversed.calibration().fit_flags, (std::vector<std::uint32_t>{64, 256}));
-    EXPECT_EQ(reversed.calibration().f_out_hz(1), cal.f_out_hz(0));
+    auto reversed = kr::TimeStreamSolver(cal, std::vector<kr::Index>{3, 9});
+    EXPECT_EQ(reversed.model_params().fit_flags, (std::vector<std::uint32_t>{64, 256}));
+    EXPECT_EQ(reversed.model_params().f_out_hz(1), cal.f_out_hz(0));
     cal.parameters(0, 5) = std::numeric_limits<double>::quiet_NaN();
-    out = kr::solve_timestream(i, q, kr::prepare_calibration(cal, cal.channels));
+    out = kr::solve_timestream(i, q, kr::TimeStreamSolver(cal, cal.channels));
     EXPECT_TRUE(out.x.col(0).array().isNaN().all());
     EXPECT_TRUE(out.x.col(1).allFinite());
-    EXPECT_EQ(out.flags(0, 0), kr::invalid_calibration);
+    EXPECT_EQ(out.flags(0, 0), kr::invalid_model);
+}
+
+TEST(Reduction, SignalViewsBorrowArraysAndValidateCoordinateShapes) {
+    kr::Matrix i(2, 1), q(2, 1), frequency(2, 1);
+    i << 3, 5;
+    q << 4, 12;
+    frequency << 100, 102;
+    kr::SweepView sweep{i, q, frequency};
+    kr::TimestreamView stream{i, q};
+    EXPECT_EQ(sweep.I().data(), i.data());
+    EXPECT_EQ(stream.Q().data(), q.data());
+    kr::Matrix amplitude = sweep.amplitude();
+    EXPECT_DOUBLE_EQ(amplitude(0, 0), 5);
+    EXPECT_DOUBLE_EQ(amplitude(1, 0), 13);
+    q(0, 0) = 0;
+    EXPECT_DOUBLE_EQ(stream.amplitude()(0, 0), 3);
+    kr::Matrix wrong(1, 1);
+    EXPECT_THROW((kr::SweepView{i, q, wrong}), kr::Error);
+    EXPECT_THROW((kr::TimestreamView{i, wrong}), kr::Error);
 }

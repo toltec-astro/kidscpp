@@ -1,6 +1,6 @@
 # Native reduction implementation and Python handoff
 
-Working-tree implementation, October 5, 2026, on `v3.x` after the Spack merge.
+Working-tree implementation, October 6, 2026, on `v3.x` after the Spack merge.
 This implements native sweep preparation, nonlinear fitting and timestream solving.
 See [fitting.md](fitting.md) for the current fitting contract. The optional
 [Python interface](../python/README.md) now binds these production targets and
@@ -16,14 +16,14 @@ dated audit/validation sections below retain the history of earlier revisions.
 
 | Installed target | Responsibility | Numerical/runtime dependencies |
 | --- | --- | --- |
-| `kids::reduction` | Acquisition index, sweep plan, Eigen mean/stddev, calibration preparation, inverse solve | C++23 and Eigen >=3.4 |
+| `kids::reduce` | Block/axis tables, SweepReduce, model parameters and inverse solve | C++23 and Eigen >=3.4 |
 | `kids::fitting` | Per-channel model fitting and diagnostics | Reduction, Tula fitting, Ceres >=2.2 |
-| `kids::io` | TolTEC NetCDF, scalar calibration ECSV, versioned products | Reduction, NetCDF C, Tula ECSV/YAML |
+| `kids::io` | TolTEC NetCDF, model-parameter ECSV, versioned products | Reduction, NetCDF C, Tula ECSV/YAML |
 | `kids::workflow` | File jobs and GrPPI chunk scheduling | I/O, fitting, Tula GrPPI and logging |
 | `kids::kids` | Existing `KidsData`/solver/PSD integration | Existing Tula components plus the new core and I/O |
 | `kidscpp` executable | CLI11 options and strict YAML jobs | Workflow, CLI11 >=2.4 |
 
-The installed package accepts `COMPONENTS reduction` without discovering Tula,
+The installed package accepts `COMPONENTS reduce` without discovering Tula,
 NetCDF, GrPPI, or a fitter. All installed components use C++23. The ordinary full
 build still uses the existing Tula package closure; removing incidental Ceres
 discovery from that closure requires a separate Tula packaging change. No
@@ -34,11 +34,37 @@ The new concrete records describe the supported science instead of reproducing
 the removed finder hierarchy. Eigen owns arithmetic, reduction, broadcasting
 and expression evaluation; there is no replacement generic arithmetic layer.
 
+## Processing steps and migration
+
+The canonical workflow is `BlockIdentify → SweepReduce/TimestreamReduce →
+DataProdOutput`. Identification reads the native structural index and diagnostics
+without loading I/Q, and returns `IndexedAcquisition`. `SweepReduce` consumes
+those axes and explicit arrays, returning `ReducedSweep`. `SweepFitter` produces
+`SweepFitResult.model_params`; `TimeStreamSolver` owns aligned model rows and
+reusable coefficients. `TimestreamReduce` schedules solver chunks with GrPPI.
+`DataProdOutput` publishes ECSV/NetCDF products. File jobs compose these steps;
+opening a reader and requesting `info()` performs no block identification.
+
+`SweepInput` contains input selection shared by `SweepJob` and `FitJob`.
+Each job owns its distinct `output` field: fitting no longer changes the meaning
+of `SweepJob.output`. `SweepView` and `TimestreamView` borrow Eigen arrays and
+share signal access through the small `S21View<Derived>` CRTP mixin. Model
+parameter and solver coefficient positions use model-local named indices.
+
+The CMake numerical component is now `reduce`, exported as `kids::reduce`.
+The optional `kids::workflow` target supplies file jobs and GrPPI operations,
+all in the `kids::reduce` API namespace. Legacy Citlali headers and `kids::kids`
+remain available. CLI `--model-params*` and YAML `model_params` are canonical;
+old `--calibration*` and YAML `calibration` are accepted input aliases. Supplying
+both YAML forms is an error. Existing serialized NetCDF names, flag bits and
+`kids.reduction/1` remain unchanged.
+
 ## Scientific contract: `kids.reduction/1`
 
-The public declarations are in `include/kids/reduction/{types,axes,acquisition,sweep,timestream}.h`.
-These functions do not open files, import workflow configuration, discover
-calibrations, or own a scheduler. All numerical matrices are float64. The native
+Public data declarations are under `include/kids/data/`; operations are under
+`include/kids/reduce/`, and model schemas/equations under `include/kids/model/`.
+The numerical kernels do not open files, import workflow configuration, discover
+model-parameter files, or own a scheduler. All numerical matrices are float64. The native
 owning matrices are row major, with sample/bin first and channel second.
 
 1. `index_sweep(lo_hz, options, explicit_blocks)` groups exactly equal adjacent
@@ -49,15 +75,13 @@ owning matrices are row major, with sample/bin first and channel second.
    have no blocks or probes. All sample spans are absolute and half open;
    `sample_origin` permits indexing a caller-provided subarray without losing
    acquisition coordinates. Block and within-block step IDs are zero based.
-2. `prepare_sweep(index, input_channels, selected_channels, selected_blocks,
-   grouping)` creates the reusable mapping. Empty selections mean all; selected
-   channel and block order is preserved. Channel IDs must be unique,
-   nonnegative, and present. `frequency` groups repeated frequencies within each
-   block and sorts bins by LO; `dwell` preserves individual probes in acquisition
-   order. A bin records all contributing probe IDs and sample spans. The index
-   is the single source of block/probe identity. Treat a returned plan as a
-   value; do not mutate its internals before reduction.
-3. `reduce_sweep(i,q,plan,tone_hz,lo_center_hz,uncertainty,sample_window)` consumes
+2. `SweepReduceConfig` selects blocks and channels and chooses frequency or
+   dwell grouping. Empty numerical selections mean all supplied blocks/channels;
+   file jobs retain the latest-completed-block default. Channel identities must
+   be unique, nonnegative and present. Frequency grouping coalesces equal LO
+   within a block, ordered by LO; dwell grouping preserves recorded probe order.
+   The step constructs its private grouping and column mapping at invocation.
+3. `SweepReduce(config)(i,q,index,input_channels,tone_hz,lo_center_hz,sample_window)` consumes
    a sample window covering all selected bins (default: the whole indexed
    interval) and the input-channel layout. Tones are **baseband Hz** with shape
    `(input block,input channel)`; the adapter projects acquired header slots to
@@ -67,7 +91,7 @@ owning matrices are row major, with sample/bin first and channel second.
    deviations use Eigen reductions (`ddof=0`); NaN/Inf propagate normally rather
    than being silently dropped. Finite I and Q counts are separate; `acquired`
    counts all samples. Uncertainty-disabled results have empty stddev matrices.
-4. `prepare_calibration(calibration, channels)` aligns by identity and owns
+4. `TimeStreamSolver(model_params, channels)` aligns by identity and owns
    immutable copies of selected model fields and precomputed coefficients.
    Parameters are named `fp,Qr,Qc,fr,A,normI,normQ,slopeI,slopeQ,interceptI,interceptQ`.
    `f_in_hz` is the calibration evaluation frequency; do not replace it with
@@ -92,18 +116,18 @@ owning matrices are row major, with sample/bin first and channel second.
    Inputs/output/workspace must not overlap; the workspace can be reused.
 
 Normalization derived from accumulation lengths uses floating-point division.
-The CLI requires calibration accumulation metadata, `--calibration-accumlen`,
+The CLI requires calibration accumulation metadata, `--model-params-accumlen`,
 or `--normalization`. Historical header models commonly require the caller to
 specify 524288; that number is **not** a native default. Historical already-scaled
 observations require the caller to supply the applicable divisor explicitly.
-One prepared calibration is valid for one channel configuration and scalar
+One solver is valid for one channel configuration; each call supplies its scalar
 normalization. Split changing configurations/calibrations into separate jobs;
 per-channel normalization and mixed-source provenance are not implemented yet.
 
 ## Eigen indexing and columnar axes
 
 Use `Eigen::Index` for channel identities, sample/block/probe indices, selections,
-numerical counts and Eigen dimensions. `kids::reduction::Index` is only a using-declaration
+numerical counts and Eigen dimensions. `kids::reduce::Index` is only a using-declaration
 of that exact Eigen type. There are no `ChannelId`/`SampleIndex` wrapper types or
 parallel integer policies. NetCDF/ECSV indices are explicitly **int64 on disk**;
 that wire format does not dictate Eigen's in-memory index configuration. Readers
@@ -117,7 +141,7 @@ column is a contiguous Eigen array, with its natural scalar type. The code uses
 public Eigen APIs, `Ref` for numerical views and Eigen's native reductions;
 there is no generic replacement for `.mean()` or an additional arithmetic DSL.
 
-`AcquisitionIndex` owns `block_table`, `chan_axis`, and `probe_axis`. These are
+`BlockIndex` owns `block_table`, `chan_axis`, and `probe_axis`. These are
 columnar value types, with inexpensive row-value accessors for indexing logic.
 There is no duplicated row store. The `columns(visitor)` interface supplies the
 same names, scalar types and units to both serializers. It is a small schema
@@ -186,9 +210,9 @@ unused reserved slots do not count as acquired blocks.
 ## CLI and formats
 
 ```sh
-kidscpp solve timestream.nc -o solved.nc --calibration header \
-  --calibration-accumlen 524288 --execution seq --chunk-samples 4096
-kidscpp solve timestream.nc -o solved.nc --calibration models.ecsv \
+kidscpp solve timestream.nc -o solved.nc --model-params header \
+  --model-params-accumlen 524288 --execution seq --chunk-samples 4096
+kidscpp solve timestream.nc -o solved.nc --model-params models.ecsv \
   --channels 5,2,9 --execution thr --threads 2 --chunk-samples 4096
 kidscpp sweep tune.nc -o reduced.nc --block-output blocks.ecsv \
   --chan-output chans.ecsv --probe-output probes.ecsv
@@ -245,7 +269,7 @@ post-block invocation as confirmation that the tail has finished. `--rolling`
 withholds that confirmation: a successor closes earlier blocks, while the tail
 remains ongoing until the caller confirms an exclusive block boundary with
 `--completed-through N`. No completed sweep means no published output.
-The low-level `prepare_sweep` API still accepts arbitrary block selections.
+The array-level `SweepReduceConfig.blocks` still accepts explicit block selections.
 `--all-blocks` selects all acquired sweeps, including ongoing ones; explicit
 `--blocks` likewise overrides automatic completion-based selection.
 The declared `NumSweepSteps` and `NumSamplesPerSweepStep` describe nominal coverage:
@@ -273,7 +297,7 @@ and are classified during preparation. Optional `flag` must be an integral,
 nonnegative uint32 value; `f_out` honors frequency units. Other additional
 columns are ignored. Accumulation
 metadata may be `accumlen` or `Header.Toltec.AccumLen` in a mapping or ordered map.
-Legacy reports without a channel identity column require `--calibration-order input`, matching
+Legacy reports without a channel identity column require `--model-params-order input`, matching
 **all original input channels** before selection. There is no ASCII fallback.
 
 TolTEC input reads numeric variables through NetCDF with scalar `scale_factor`,
@@ -590,7 +614,7 @@ properties. The source of acquisition truth is the current Tlaloc checkout:
   line 499 updates observation end time; this is not the first sweep's completion
   signal, and the initially written end time is not such a signal either.
 
-`inspect_acquisition()` is an Eigen-only API over an `AcquisitionIndex` with any
+`inspect_acquisition()` is an Eigen-only API over an `BlockIndex` with any
 number or kind of blocks. It reports each block's completion source, the latest
 completed and ongoing block/probe, and the exclusive completed sample boundary.
 A successor block closes its predecessor. The tail stays unconfirmed unless

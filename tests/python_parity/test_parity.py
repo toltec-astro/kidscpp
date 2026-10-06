@@ -15,12 +15,17 @@ import yaml
 from astropy import units as u
 from astropy.table import Table
 from netCDF4 import Dataset
-from kidscpp import reduction as kr
-from kidscpp.io import ToltecReader, read_calibration_ecsv
-from kidscpp.fitting import fit, Execution
-from tolteca_datamodels.toltec import open_toltec
-from tolteca_datamodels.toltec.kids import SweepReducer
-from tolteca_datamodels.toltec.kids.sweep import ReducedSweepView
+from kidscpp import reduce as kr
+from kidscpp.io import ToltecReader, read_model_params_ecsv
+from kidscpp.fitting import fit, Execution, FitOptions
+from kidscpp.workflow import (BlockIdentify as NativeBlockIdentify, SweepFitter,
+    TimestreamReduce, TimestreamReduceConfig, DataProdOutput, DataProdOutputConfig)
+from tolteca_datamodels.toltec import open_toltec_kids
+from tolteca_kids.sweep_reduce import SweepReduce
+from tolteca_kids.block_identify import BlockIdentify
+from tolteca_kidsproc.reduction import reduce_sweep_samples
+from tollan.accessor.xarray import ensure_datatree
+from tolteca_kids.sweep import ReducedSweepView
 from tolteca_datamodels.toltec.kids.blocks import _find_lo_block_slices
 
 FIXTURES = Path(__file__).resolve().parents[1] / "conformance"
@@ -58,48 +63,49 @@ def test_independent_dwell_reduction(nonfinite, uncertainty):
     if nonfinite:
         i[1, 0], q[4, 1] = np.nan, np.inf
     index = kr.index_sweep(lo, kr.IndexOptions(False, 40, 100.))
-    plan = kr.prepare_sweep(index, [9, 3], [3, 9], grouping=kr.SweepGrouping.dwell)
-    cpp = kr.reduce_sweep(i, q, plan, np.array([[7., 11.]]), 100., uncertainty)
+    reduce = kr.SweepReduce(kr.SweepReduceConfig(channels=[3, 9], grouping=kr.SweepGrouping.dwell, uncertainty=uncertainty))
+    cpp = reduce(i, q, index, [9, 3], np.array([[7., 11.]]), 100.)
     with np.errstate(invalid="ignore"):
-        py = ReducedSweepView(SweepReducer(compute_uncertainty=uncertainty).reduce_samples(
+        py = reduce_sweep_samples(
             xr.DataArray(i[:, ::-1], dims=("sample", "chan")),
             xr.DataArray(q[:, ::-1], dims=("sample", "chan")),
-            sample_dim="sample", sample_slices=spans))
+            sample_dim="sample", sample_slices=spans, compute_uncertainty=uncertainty)
     match(cpp.i, py.I.values.T)
     match(cpp.q, py.Q.values.T)
     if uncertainty:
         match(cpp.std_i, py.unc_I.values.T)
         match(cpp.std_q, py.unc_Q.values.T)
-    assert cpp.plan.channels == [3, 9]
+    assert cpp.channels == [3, 9]
     assert cpp.acquired == [2, 1, 2]
 
 
 @pytest.mark.parametrize("block", [0, 1])
 def test_reference_axes_and_sweep(tune_path, block):
     channels = [5, 0]  # Caller order must survive all projections.
-    with ToltecReader(tune_path) as reader, open_toltec(tune_path) as pyfile:
-        index = reader.index()
-        blocks = pyfile.toltec_kids.blocks
-        for cpp, py in ((index.block_table, blocks.block_table),
-                        (index.probe_axis, blocks.probe_axis_table),
-                        (index.chan_axis, blocks.chan_axis_table)):
-            assert len(cpp) == len(py)
-            assert set(cpp.units) == set(py.colnames)
+    with ToltecReader(tune_path) as reader, open_toltec_kids(tune_path) as pyfile:
+        snapshot = NativeBlockIdentify()(reader)
+        index = snapshot.index
+        blocks = pyfile.toltec_kids.block_index
+        for cpp, py in ((index.block_table, blocks.index),
+                        (index.probe_axis, blocks.probe),
+                        (index.chan_axis, blocks.chan)):
+            assert len(cpp) == py.sizes[next(iter(py.dims))]
+            assert set(cpp.units) == set(py.variables)
             for col, unit in cpp.units.items():
                 pycol = py[col]
-                np.testing.assert_array_equal(getattr(cpp, col), getattr(pycol, "value", pycol))
-                assert u.Unit(unit or "") == u.Unit(getattr(pycol, "unit", None) or "")
+                np.testing.assert_array_equal(getattr(cpp, col), pycol.values)
+                assert u.Unit(unit or "") == u.Unit(pycol.attrs.get("units") or "")
         assert len(index.block_table) == 2
         assert len(index.chan_axis) == 1266
         assert len(index.probe_axis) == 354
-        plan = kr.prepare_sweep(index, reader.info.channels, channels,
-                                selected_blocks=[block], grouping=kr.SweepGrouping.dwell)
+        reduce = kr.SweepReduce(kr.SweepReduceConfig(channels=channels, blocks=[block], grouping=kr.SweepGrouping.dwell))
         window = kr.SampleRange(int(index.block_table.sample_start[block]), int(index.block_table.sample_end[block]))
         samples = reader.read(window)
-        cpp = kr.reduce_sweep(samples.i, samples.q, plan, reader.tone_hz(), reader.info.lo_center_hz,
+        cpp = reduce(samples.i, samples.q, index, reader.info.channels, reader.tone_hz(), reader.info.lo_center_hz,
                               sample_window=window)
-        tree = pyfile.toltec_kids.select_channels(channels).toltec_kids.tree
-        SweepReducer()(tree, parent_namespace=f"blocks/{block}")
+        tree = ensure_datatree(pyfile.toltec_kids.select_channels(channels))
+        BlockIdentify()(tree)
+        SweepReduce()(tree[f"blocks/{block}"])
         py = tree[f"blocks/{block}"].toltec_kids.sweep
         for name, values in (("i", py.I), ("q", py.Q), ("std_i", py.unc_I),
                              ("std_q", py.unc_Q), ("frequency_hz", py.frequency)):
@@ -117,47 +123,65 @@ def test_native_fit_matches_cli_and_ecsv(tune_path, kidscpp_cli, tmp_path):
     # This is C++ binding/CLI integration, not an independent Python fit claim.
     channels = [5, 0]
     with ToltecReader(tune_path) as reader:
-        index = reader.index()
-        plan = kr.prepare_sweep(index, reader.info.channels, channels, selected_blocks=[1])
+        snapshot = NativeBlockIdentify()(reader)
+        index = snapshot.index
+        reduce = kr.SweepReduce(kr.SweepReduceConfig(channels=channels, blocks=[1]))
         window = kr.SampleRange(int(index.block_table.sample_start[1]), int(index.block_table.sample_end[1]))
+        info = reader.info
         data = reader.read(window)
-        sweep = kr.reduce_sweep(data.i, data.q, plan, reader.tone_hz(), reader.info.lo_center_hz,
+        sweep = reduce(data.i, data.q, index, reader.info.channels, reader.tone_hz(), reader.info.lo_center_hz,
                                sample_window=window)
-    fitted = fit(sweep)
+    fitted = SweepFitter()(sweep)
     threaded = fit(sweep, execution=Execution("thr", 2))
-    match(fitted.calibration.parameters, threaded.calibration.parameters)
-    assert fitted.calibration.fit_flags == threaded.calibration.fit_flags
+    match(fitted.model_params.parameters, threaded.model_params.parameters)
+    assert fitted.model_params.fit_flags == threaded.model_params.fit_flags
     out = tmp_path / "fit.ecsv"
     subprocess.run([str(kidscpp_cli), "--log-level", "off", "fit", str(tune_path), "-o", str(out),
                     "--channels", "5,0", "--blocks", "1"], check=True)
+    bound_output = tmp_path / "bound.ecsv"
+    DataProdOutput(DataProdOutputConfig(bound_output, probe_output=tmp_path / "probes.ecsv"))(
+        info, fitted, FitOptions(), snapshot.status, index)
     table = Table.read(out)
-    calibration = read_calibration_ecsv(out)
+    bound_table = Table.read(bound_output)
+    for column in table.colnames:
+        if column != "fit_seconds":
+            match(table[column], bound_table[column])
+    model_params = read_model_params_ecsv(out)
     assert len(table) == 2
-    assert calibration.channels == fitted.calibration.channels == channels
-    assert calibration.model.name == fitted.calibration.model.name
-    assert [(p.name, p.unit) for p in calibration.model.parameters] == [
-        (p.name, p.unit) for p in fitted.calibration.model.parameters]
-    assert calibration.fit_flags == fitted.calibration.fit_flags
-    match(calibration.parameters, fitted.calibration.parameters)
-    match(calibration.f_out_hz, fitted.calibration.f_out_hz)
+    assert model_params.channels == fitted.model_params.channels == channels
+    assert model_params.model.name == fitted.model_params.model.name
+    assert [(p.name, p.unit) for p in model_params.model.parameters] == [
+        (p.name, p.unit) for p in fitted.model_params.model.parameters]
+    assert model_params.fit_flags == fitted.model_params.fit_flags
+    match(model_params.parameters, fitted.model_params.parameters)
+    match(model_params.f_out_hz, fitted.model_params.f_out_hz)
 
 
 def test_native_header_solve_matches_cli(stream_path, kidscpp_cli, tmp_path):
     # Independent Python model inversion is a separate parity milestone.
     channels = [5, 0]
     with ToltecReader(stream_path) as reader:
-        calibration = reader.header_calibration()
-        prepared = kr.prepare_calibration(calibration, channels)
+        snapshot = NativeBlockIdentify()(reader)
+        model_params = reader.model_params_table()
+        prepared = kr.TimeStreamSolver(model_params, channels)
         samples = reader.read(kr.SampleRange(0, 256), channels)
-        # This legacy file omits calibration accumlen. Declare the same explicit
+        # This legacy file omits model_params accumlen. Declare the same explicit
         # test divisor for both consumers; do not infer it from data accumlen.
-        assert calibration.accumlen is None
+        assert model_params.accumlen is None
         normalization = kr.iq_normalization(reader.info.accumlen, 524288.)
-        result = kr.solve_timestream(samples.i, samples.q, prepared, normalization)
+        result = TimestreamReduce(TimestreamReduceConfig(normalization))(samples.i, samples.q, prepared)
+        products = DataProdOutput(DataProdOutputConfig(tmp_path / "bound-solved.nc"))
+        writer = products.timestream(reader.info, prepared, kr.SampleRange(0, 256), normalization, snapshot.index)
+        writer.append(0, result, samples.time)
+        writer.finish()
+    with Dataset(tmp_path / "bound-solved.nc") as file:
+        match(result.x, file["x"][:])
+        match(result.r, file["r"][:])
+        np.testing.assert_array_equal(result.flags, file["flags"][:])
     out = tmp_path / "solved.nc"
     subprocess.run([str(kidscpp_cli), "--log-level", "off", "solve", str(stream_path), "-o", str(out),
                     "--channels", "5,0", "--samples", "0", "256",
-                    "--calibration-accumlen", "524288"], check=True)
+                    "--model-params-accumlen", "524288"], check=True)
     with Dataset(out) as file:
         match(result.x, file["x"][:])
         match(result.r, file["r"][:])

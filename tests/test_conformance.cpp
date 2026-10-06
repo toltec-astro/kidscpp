@@ -1,12 +1,12 @@
 #include <gtest/gtest.h>
 #include <array>
-#include <kids/reduction/acquisition.h>
-#include <kids/reduction/sweep.h>
-#include <kids/reduction/timestream.h>
-#include <kids/reduction/model.h>
+#include <kids/data/acquisition.h>
+#include <kids/reduce/sweep.h>
+#include <kids/reduce/timestream.h>
+#include <kids/model/gainlintrend.h>
 #include <yaml-cpp/yaml.h>
 
-namespace kr = kids::reduction;
+namespace kr = kids::reduce;
 namespace {
 kr::Matrix matrix(const YAML::Node &n) {
     kr::Matrix m(n.size(), n[0].size());
@@ -32,7 +32,7 @@ void match(kr::Samples actual, kr::Samples expected) {
         }
     }
 }
-kr::AcquisitionIndex acquisition_index(const YAML::Node &node) {
+kr::BlockIndex acquisition_index(const YAML::Node &node) {
     kr::IndexOptions options;
     options.sample_origin = node["sample_origin"].as<kr::Index>(0);
     options.f_lo_center = node["lo_center_hz"].as<double>(100);
@@ -82,7 +82,7 @@ void match_optional(std::optional<kr::Index> actual, const YAML::Node &expected)
 }
 } // namespace
 
-TEST(Conformance, AcquisitionIndexStatusAndPacketCases) {
+TEST(Conformance, BlockIndexStatusAndPacketCases) {
     const auto fixture = YAML::LoadFile(KIDS_ACQUISITION_CONFORMANCE_FILE);
     ASSERT_EQ(fixture["contract"].as<std::string>(), kr::contract_version);
     ASSERT_EQ(fixture["profile"].as<std::string>(), "acquisition-index/1");
@@ -174,9 +174,8 @@ TEST(Conformance, AcquisitionIndexStatusAndPacketCases) {
             }
         }
         if (const auto s = test["reduction"]) {
-            const auto plan = kr::prepare_sweep(index, s["channels"].as<std::vector<kr::Index>>(),
-                                                s["selected_channels"].as<std::vector<kr::Index>>());
-            const auto result = kr::reduce_sweep(matrix(s["i"]), matrix(s["q"]), plan,
+            kr::SweepReduce reduce({.channels = s["selected_channels"].as<std::vector<kr::Index>>()});
+            const auto result = reduce(matrix(s["i"]), matrix(s["q"]), index, s["channels"].as<std::vector<kr::Index>>(),
                                                  matrix(s["tone_hz"]), test["lo_center_hz"].as<double>(100));
             const auto e = s["expected"];
             match(result.i, matrix(e["i"]));
@@ -184,9 +183,9 @@ TEST(Conformance, AcquisitionIndexStatusAndPacketCases) {
             match(result.std_i.array().square().matrix(), matrix(e["variance_i"]));
             match(result.frequency_hz, matrix(e["frequency_hz"]));
             EXPECT_EQ(result.acquired, e["acquired"].as<std::vector<kr::Index>>());
-            ASSERT_EQ(plan.bins.size(), e["bin_probes"].size());
-            for (std::size_t b = 0; b < plan.bins.size(); ++b)
-                EXPECT_EQ(plan.bins[b].probes, e["bin_probes"][b].as<std::vector<kr::Index>>());
+            ASSERT_EQ(result.bins.size(), e["bin_probes"].size());
+            for (std::size_t b = 0; b < result.bins.size(); ++b)
+                EXPECT_EQ(result.bins[b].probes, e["bin_probes"][b].as<std::vector<kr::Index>>());
         }
     }
     ASSERT_GT(fixture["errors"].size(), 0);
@@ -218,12 +217,11 @@ TEST(Conformance, IndependentSweepAndSolveCases) {
         EXPECT_EQ(p.samples.end, e[3].as<kr::Index>());
         EXPECT_DOUBLE_EQ(p.f_lo, e[4].as<double>());
     }
-    auto plan = kr::prepare_sweep(index, s["channels"].as<std::vector<kr::Index>>(),
-                                  s["selected_channels"].as<std::vector<kr::Index>>());
-    auto result = kr::reduce_sweep(matrix(s["i"]), matrix(s["q"]), plan, matrix(s["tone_hz"]),
+    kr::SweepReduce reduce({.channels = s["selected_channels"].as<std::vector<kr::Index>>()});
+    auto result = reduce(matrix(s["i"]), matrix(s["q"]), index, s["channels"].as<std::vector<kr::Index>>(), matrix(s["tone_hz"]),
                                    s["lo_center_hz"].as<double>());
-    for (std::size_t b = 0; b < plan.bins.size(); ++b) {
-        EXPECT_EQ(plan.bins[b].probes, expected["bin_probes"][b].as<std::vector<kr::Index>>());
+    for (std::size_t b = 0; b < result.bins.size(); ++b) {
+        EXPECT_EQ(result.bins[b].probes, expected["bin_probes"][b].as<std::vector<kr::Index>>());
     }
     match(result.i, matrix(expected["i"]));
     match(result.q, matrix(expected["q"]));
@@ -231,7 +229,7 @@ TEST(Conformance, IndependentSweepAndSolveCases) {
     match(result.std_i.array().square().matrix(), matrix(expected["variance_i"]));
     EXPECT_EQ(result.acquired, expected["acquired"].as<std::vector<kr::Index>>());
     const auto t = fixture["solve"], e = t["expected"];
-    kr::Calibration cal;
+    kr::ModelParamsTable cal;
     cal.model = kr::S21WithGainLinTrend::schema();
     cal.channels = t["channels"].as<std::vector<kr::Index>>();
     cal.parameters = matrix(t["parameters"]);
@@ -240,7 +238,7 @@ TEST(Conformance, IndependentSweepAndSolveCases) {
         cal.f_in_hz(n) = t["f_in_hz"][n].as<double>();
     }
     auto solved = kr::solve_timestream(matrix(t["i"]), matrix(t["q"]),
-                                       kr::prepare_calibration(cal, cal.channels),
+                                       kr::TimeStreamSolver(cal, cal.channels),
                                        t["normalization"].as<double>());
     match(solved.x, matrix(e["x"]));
     match(solved.r, matrix(e["r"]));

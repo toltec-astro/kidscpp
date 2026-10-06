@@ -98,7 +98,7 @@ kids::TimeStreamSolverResult::save_to_nc(NcFileIO &io, bool header_only) const {
     auto &fo = io.file_obj();
     const auto &filepath = io.filepath();
     meta.set("source", filepath);
-    fo.putAtt("reduction_contract", std::string(reduction::contract_version));
+    fo.putAtt("reduction_contract", std::string(reduce::contract_version));
     if (meta.has("calibration_source")) fo.putAtt("calibration_source", meta.get_str("calibration_source"));
     if (meta.has("iq_normalization")) fo.putAtt("iq_normalization", netCDF::ncDouble, meta.get_typed<double>("iq_normalization"));
 

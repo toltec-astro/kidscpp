@@ -32,12 +32,12 @@ find_package(
 )
 
 add_library(kids_reduction STATIC
-    src/kids/reduction/acquisition.cpp
-    src/kids/reduction/sweep.cpp
-    src/kids/reduction/timestream.cpp
+    src/kids/reduce/acquisition.cpp
+    src/kids/reduce/sweep.cpp
+    src/kids/reduce/timestream.cpp
 )
-add_library(kids::reduction ALIAS kids_reduction)
-set_target_properties(kids_reduction PROPERTIES EXPORT_NAME reduction POSITION_INDEPENDENT_CODE ON)
+add_library(kids::reduce ALIAS kids_reduction)
+set_target_properties(kids_reduction PROPERTIES EXPORT_NAME reduce POSITION_INDEPENDENT_CODE ON)
 target_compile_features(kids_reduction PUBLIC cxx_std_23)
 target_include_directories(kids_reduction PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
@@ -45,17 +45,17 @@ target_include_directories(kids_reduction PUBLIC
 )
 target_link_libraries(kids_reduction PUBLIC Eigen3::Eigen)
 
-add_library(kids_fitting STATIC src/kids/reduction/fit.cpp)
+add_library(kids_fitting STATIC src/kids/reduce/fit.cpp)
 add_library(kids::fitting ALIAS kids_fitting)
 set_target_properties(kids_fitting PROPERTIES EXPORT_NAME fitting POSITION_INDEPENDENT_CODE ON)
-target_link_libraries(kids_fitting PUBLIC kids::reduction PRIVATE tula::fitting)
+target_link_libraries(kids_fitting PUBLIC kids::reduce PRIVATE tula::fitting)
 
 add_library(kids_io STATIC src/kids/io/reader.cpp src/kids/io/writer.cpp)
 add_library(kids::io ALIAS kids_io)
 set_target_properties(kids_io PROPERTIES EXPORT_NAME io POSITION_INDEPENDENT_CODE ON)
-target_link_libraries(kids_io PUBLIC kids::reduction PRIVATE netCDF::netcdf tula::ecsv)
+target_link_libraries(kids_io PUBLIC kids::reduce PRIVATE netCDF::netcdf tula::ecsv)
 
-add_library(kids_workflow STATIC src/kids/reduction/workflow.cpp)
+add_library(kids_workflow STATIC src/kids/reduce/workflow.cpp)
 add_library(kids::workflow ALIAS kids_workflow)
 set_target_properties(kids_workflow PROPERTIES EXPORT_NAME workflow POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(kids_workflow PUBLIC kids::io kids::fitting PRIVATE tula::grppi tula::logging)
@@ -110,7 +110,7 @@ target_link_libraries(
         tula::enum
         tula::grppi
         kids::config
-        kids::reduction
+        kids::reduce
         kids::io
         netCDF::netcdf
 )

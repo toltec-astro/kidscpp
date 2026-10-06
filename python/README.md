@@ -63,8 +63,9 @@ is a separate packaging gate; the CMake builds described here are verified.
 
 | Module | Operations |
 | --- | --- |
-| `kidscpp.reduction` | Index samples; construct block/probe/channel tables; inspect completion and packet gaps; prepare/reduce sweeps; carry model schemas; prepare calibration; solve I/Q to x/r |
-| `kidscpp.io` | Context-managed TolTEC NetCDF reader, snapshot refresh, raw sample windows, header calibration and ECSV calibration ingestion |
+| `kidscpp.reduce` | Index samples; construct block/probe/channel tables; inspect completion and packet gaps; run `SweepReduce`; carry model schemas; construct `TimeStreamSolver`; solve I/Q to x/r |
+| `kidscpp.io` | Context-managed TolTEC NetCDF reader, snapshot refresh, raw sample windows, header and ECSV model-parameter tables |
+| `kidscpp.workflow` | `BlockIdentify`, `SweepReduce`, `SweepFitter`, `TimestreamReduce`, `DataProdOutput` |
 | `kidscpp.fitting` | Gainlintrend channel fitting and complete sweep fitting, diagnostics/flags, explicit GrPPI execution settings |
 
 `kidscpp.contract_version` is `kids.reduction/1`. `build_info()` supplies the
@@ -82,7 +83,7 @@ Numerical operations borrow **CPU NumPy arrays** without hidden copies:
 - Read-only inputs are supported. Inputs must remain unmodified by other
   threads until the call returns. Numerical calls release the GIL and do not
   retain borrowed buffers after returning.
-- Plans, tables, options and calibration records are immutable snapshots.
+- Tables, options and model-parameter records are immutable snapshots.
   Constructors copy configuration arrays. Owned numerical outputs expose
   read-only NumPy views that keep their C++ owner alive, even after the original
   Python record is collected. STL vectors/maps become Python copies.
@@ -105,52 +106,61 @@ For already resident Python data:
 
 ```python
 import numpy as np
-from kidscpp import reduction as kr
+from kidscpp import reduce as kr
 
 lo = np.array([100., 100., 101., 101.])
 i = np.array([[1., 10.], [3., 30.], [5., 50.], [7., 70.]])
 q = -i
 index = kr.index_sweep(lo, kr.IndexOptions(f_lo_center=100.))
-plan = kr.prepare_sweep(index, channels=[0, 1],
-                        grouping=kr.SweepGrouping.dwell)
-result = kr.reduce_sweep(i, q, plan, np.array([[7., 11.]]), 100.)
+reduce = kr.SweepReduce(kr.SweepReduceConfig(grouping=kr.SweepGrouping.dwell))
+result = reduce(i, q, index, [0, 1], np.array([[7., 11.]]), 100.)
 assert result.i.shape == (2, 2)
 ```
 
 For a tune file whose last block the caller knows has finished:
 
 ```python
-from kidscpp import reduction as kr
+from kidscpp import reduce as kr
 from kidscpp.io import ToltecReader, AcquisitionOptions
-from kidscpp.fitting import fit, Execution
+from kidscpp.workflow import BlockIdentify, SweepFitter, Execution
 
 with ToltecReader("tune.nc") as reader:
-    snapshot = reader.inspect(AcquisitionOptions(
-        completion=kr.CompletionEvidence(last_block_complete=True)))
+    snapshot = BlockIdentify(AcquisitionOptions(
+        completion=kr.CompletionEvidence(last_block_complete=True)))(reader)
     block = snapshot.status.last_complete_block
     if block is None:
         raise ValueError("No complete block is available")
     index = snapshot.index
-    plan = kr.prepare_sweep(index, reader.info.channels, selected_blocks=[block])
+    reduce = kr.SweepReduce(kr.SweepReduceConfig(blocks=[block]))
     window = kr.SampleRange(int(index.block_table.sample_start[block]),
                             int(index.block_table.sample_end[block]))
     samples = reader.read(window)
-    sweep = kr.reduce_sweep(samples.i, samples.q, plan, reader.tone_hz(),
+    sweep = reduce(samples.i, samples.q, index, reader.info.channels, reader.tone_hz(),
                             reader.info.lo_center_hz, sample_window=window)
-fitted = fit(sweep, execution=Execution("seq", 1))
-print(fitted.calibration.model.name, fitted.calibration.fit_flags)
+fitted = SweepFitter(execution=Execution("seq", 1))(sweep)
+print(fitted.model_params.model.name, fitted.model_params.fit_flags)
 ```
 
 Do not assert completion merely because a file exists. Rolling callers use
 explicit completion evidence or opt into the documented coverage heuristic.
 Full channel tables describe the input layout: pass all `reader.info.channels`
-to `prepare_sweep`, and use `selected_channels` to select output channels.
+to the step, and use `SweepReduceConfig.channels` to select output channels.
 The numerical input still has the full layout; the selected sample window may
 omit other blocks. Preserve caller channel order and all flagged rows.
 
 Model parameter names, units and count are carried by `ModelSchema`; the Python
 adapter does not invent fitted-parameter columns. Unknown schemas can be stored
 and inspected. Evaluation/fitting currently supports gainlintrend only.
+
+For resident I/Q, construct `kr.TimeStreamSolver(model_params, channel_ids)`
+once and call `solver(i, q, normalization)` for each chunk. `TimestreamReduce`
+adds explicit GrPPI execution. `DataProdOutput` writes reduced sweeps or fitted
+reports; its `timestream()` writer supports chunked append/finalize.
+
+`kidscpp.reduction` remains an import alias during migration. The unreleased
+`SweepPlan`/`prepare_sweep` API is removed. The serialized contract remains
+`kids.reduction/1`: existing NetCDF field names and exception code `calibration`
+remain wire-compatible even though the API uses model-parameter vocabulary.
 
 ## Parity gate
 

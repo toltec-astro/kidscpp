@@ -1,7 +1,7 @@
 // Optional audit against original v1 equations, without vendoring that source.
 // Both paths run under the SAME Ceres/toolchain to distinguish a refactor bug
 // from differences between the archived executable and today's solver build.
-#include <kids/reduction/fit.h>
+#include <kids/reduce/fit.h>
 #include LEGACY_MODEL_HEADER
 #include <fstream>
 #include <iostream>
@@ -9,7 +9,7 @@
 #include <tula/algorithm/ei_numdiff.h>
 #include <tula/algorithm/ei_stats.h>
 
-namespace kr = kids::reduction;
+namespace kr = kids::reduce;
 using Setting = tula::alg::ceresfit::ParamSetting<>;
 void require(bool ok) {
     if (!ok)

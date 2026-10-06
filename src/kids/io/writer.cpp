@@ -7,7 +7,7 @@
 #include <tula/ecsv/hdr.h>
 
 namespace kids::io {
-using namespace reduction;
+using namespace reduce;
 using detail::check;
 namespace {
 void put_matrix(detail::Product &p, const char *name, const Matrix &data, int rows, int cols,
@@ -22,7 +22,7 @@ void put_counts(detail::Product &p, const char *name, const Counts &data, int ro
     int v = p.var(name, NC_INT64, {rows, cols});
     p.put_ints(v, std::span(data.data(), data.size()));
 }
-YAML::Node axis_metadata(const AcquisitionInfo &input, const AcquisitionIndex &index) {
+YAML::Node axis_metadata(const AcquisitionInfo &input, const BlockIndex &index) {
     YAML::Node meta;
     meta["contract"] = std::string(contract_version);
     meta["axis_schema"] = "kids.axes/1";
@@ -114,7 +114,7 @@ void put_table(int parent, const char *name, const Table &table, const YAML::Nod
         }
     });
 }
-void put_axes(detail::Product &p, const AcquisitionInfo &input, const AcquisitionIndex &index) {
+void put_axes(detail::Product &p, const AcquisitionInfo &input, const BlockIndex &index) {
     validate_index(index);
     auto meta = axis_metadata(input, index);
     int group;
@@ -133,15 +133,15 @@ struct TimeStreamWriter::Impl {
     int x, r, flags, time{-1}, sample;
     bool finished{false};
     Impl(const std::filesystem::path &path, const AcquisitionInfo &input,
-         const PreparedCalibration &cal, SampleRange selected, double norm,
-         const AcquisitionIndex *axes)
+         const TimeStreamSolver &cal, SampleRange selected, double norm,
+         const BlockIndex *axes)
         : product(path), range(selected), next(selected.begin), channels(cal.channels()),
           time_fields(input.time_fields) {
         if (range.begin < 0 || range.end < range.begin || range.end > input.samples ||
             channels == 0) {
             throw Error(ErrorCode::selection, "invalid output sample/channel selection");
         }
-        (void)select_channels(input.channels, cal.calibration().channels);
+        (void)select_channels(input.channels, cal.model_params().channels);
         if (!std::isfinite(norm) || norm <= 0) {
             throw Error(ErrorCode::normalization, "invalid output normalization");
         }
@@ -150,14 +150,14 @@ struct TimeStreamWriter::Impl {
         if (axes) {
             put_axes(p, input, *axes);
         }
-        p.text("calibration_source", cal.calibration().source);
-        p.text("model", cal.calibration().model.name);
-        p.text("model_schema", YAML::Dump(detail::model_schema_node(cal.calibration().model)));
+        p.text("calibration_source", cal.model_params().source);
+        p.text("model", cal.model_params().model.name);
+        p.text("model_schema", YAML::Dump(detail::model_schema_node(cal.model_params().model)));
         p.number("iq_normalization", norm);
         p.number("sample_start", range.begin);
         p.number("sample_end", range.end);
-        if (cal.calibration().accumlen) {
-            p.number("calibration_accumlen", *cal.calibration().accumlen);
+        if (cal.model_params().accumlen) {
+            p.number("calibration_accumlen", *cal.model_params().accumlen);
         }
         if (input.sample_frequency_hz) {
             p.number("f_smp", *input.sample_frequency_hz);
@@ -175,15 +175,15 @@ struct TimeStreamWriter::Impl {
         p.text("units", "1", x);
         p.text("units", "1", r);
         sample = p.var("sample_index", NC_INT64, {rows});
-        p.put_ints(p.var("chan", NC_INT64, {cols}), cal.calibration().channels);
+        p.put_ints(p.var("chan", NC_INT64, {cols}), cal.model_params().channels);
         const auto quality = p.var("calibration_flags", NC_UBYTE, {cols});
         check(nc_put_var_uchar(p.file.id, quality, cal.flags().data()));
         p.text("flag_meanings", "nonphysical_model unusable_model", quality);
         const unsigned char quality_masks[]{1, 2};
         check(nc_put_att_uchar(p.file.id, quality, "flag_masks", NC_UBYTE, 2, quality_masks));
-        if (!cal.calibration().fit_flags.empty()) {
+        if (!cal.model_params().fit_flags.empty()) {
             p.put_ints(p.var("fit_flag", NC_INT64, {cols}),
-                       std::span(cal.calibration().fit_flags));
+                       std::span(cal.model_params().fit_flags));
         }
         auto put_cal = [&](const char *name, const Eigen::VectorXd &data,
                            const char *units = nullptr) {
@@ -193,11 +193,11 @@ struct TimeStreamWriter::Impl {
             }
             check(nc_put_var_double(p.file.id, v, data.data()));
         };
-        put_cal("f_in", cal.calibration().f_in_hz, "Hz");
-        if (cal.calibration().f_out_hz.size()) put_cal("f_out", cal.calibration().f_out_hz, "Hz");
-        for (std::size_t n = 0; n < cal.calibration().model.parameters.size(); ++n) {
-            const auto &column = cal.calibration().model.parameters[n];
-            put_cal(column.name.c_str(), cal.calibration().parameters.col(n), column.unit.c_str());
+        put_cal("f_in", cal.model_params().f_in_hz, "Hz");
+        if (cal.model_params().f_out_hz.size()) put_cal("f_out", cal.model_params().f_out_hz, "Hz");
+        for (std::size_t n = 0; n < cal.model_params().model.parameters.size(); ++n) {
+            const auto &column = cal.model_params().model.parameters[n];
+            put_cal(column.name.c_str(), cal.model_params().parameters.col(n), column.unit.c_str());
         }
         if (time_fields) {
             time = p.var("time_values", NC_DOUBLE, {rows, p.dim("time_field", time_fields)});
@@ -206,11 +206,11 @@ struct TimeStreamWriter::Impl {
     }
 };
 TimeStreamWriter::TimeStreamWriter(const std::filesystem::path &path, const AcquisitionInfo &input,
-                                   const PreparedCalibration &calibration, SampleRange range,
-                                   double normalization, const AcquisitionIndex *axes)
-    : impl_(std::make_unique<Impl>(path, input, calibration, range, normalization, axes)) {}
+                                   const TimeStreamSolver &model_params, SampleRange range,
+                                   double normalization, const BlockIndex *axes)
+    : impl_(std::make_unique<Impl>(path, input, model_params, range, normalization, axes)) {}
 TimeStreamWriter::~TimeStreamWriter() = default;
-void TimeStreamWriter::append(Index start, const SolvedTimeStream &s, Samples time) {
+void TimeStreamWriter::append(Index start, const TimeStreamSolverResult &s, Samples time) {
     auto &o = *impl_;
     if (o.finished || start != o.next || s.x.rows() > o.range.end - start ||
         s.x.cols() != static_cast<Eigen::Index>(o.channels) || s.r.rows() != s.x.rows() ||
@@ -317,8 +317,8 @@ std::string status_yaml(const AcquisitionInfo &info, const AcquisitionStatus &st
 
 void write_sweep(const std::filesystem::path &path, const AcquisitionInfo &input,
                  const ReducedSweep &s, const AcquisitionStatus *status) {
-    const auto rows = static_cast<Eigen::Index>(s.plan.bins.size()),
-               cols = static_cast<Eigen::Index>(s.plan.channels.size());
+    const auto rows = static_cast<Eigen::Index>(s.bins.size()),
+               cols = static_cast<Eigen::Index>(s.channels.size());
     if (!rows || !cols) {
         throw Error(ErrorCode::shape, "cannot write an empty reduced sweep");
     }
@@ -343,11 +343,11 @@ void write_sweep(const std::filesystem::path &path, const AcquisitionInfo &input
     detail::Product p(path);
     p.common(input, "ReducedSweep");
     if (status) p.text("acquisition_status", status_yaml(input, *status));
-    p.text("grouping", s.plan.grouping == SweepGrouping::frequency ? "frequency" : "dwell");
+    p.text("grouping", s.grouping == SweepGrouping::frequency ? "frequency" : "dwell");
     p.text("uncertainty", "population standard deviation, ddof=0; nonfinite values propagate");
     p.number("f_lo_center", input.lo_center_hz);
     auto bin = p.dim("bin", rows), channel = p.dim("chan", cols);
-    p.put_ints(p.var("chan", NC_INT64, {channel}), s.plan.channels);
+    p.put_ints(p.var("chan", NC_INT64, {channel}), s.channels);
     put_matrix(p, "i", s.i, bin, channel);
     put_matrix(p, "q", s.q, bin, channel);
     put_matrix(p, "frequency_hz", s.frequency_hz, bin, channel, "Hz");
@@ -359,9 +359,9 @@ void write_sweep(const std::filesystem::path &path, const AcquisitionInfo &input
     put_counts(p, "finite_q", s.finite_q, bin, channel);
     p.put_ints(p.var("acquired", NC_INT64, {bin}), s.acquired);
     std::vector<std::int64_t> blocks, bin_id, probe_id;
-    for (std::size_t b = 0; b < s.plan.bins.size(); ++b) {
-        blocks.push_back(s.plan.bins[b].block);
-        for (auto probe : s.plan.bins[b].probes) {
+    for (std::size_t b = 0; b < s.bins.size(); ++b) {
+        blocks.push_back(s.bins[b].block);
+        for (auto probe : s.bins[b].probes) {
             bin_id.push_back(b);
             probe_id.push_back(probe);
         }
@@ -370,14 +370,14 @@ void write_sweep(const std::filesystem::path &path, const AcquisitionInfo &input
     auto membership = p.dim("membership", bin_id.size());
     p.put_ints(p.var("membership_bin", NC_INT64, {membership}), bin_id);
     p.put_ints(p.var("membership_probe", NC_INT64, {membership}), probe_id);
-    put_axes(p, input, s.plan.index);
+    put_axes(p, input, s.index);
     p.finish();
 }
 
 void write_fit_ecsv(const std::filesystem::path &path, const AcquisitionInfo &input,
-                    const FittedSweep &fit, const FitOptions &options,
+                    const SweepFitResult &fit, const FitOptions &options,
                     const AcquisitionStatus &status, bool acquisition_format) {
-    const auto &cal = fit.calibration;
+    const auto &cal = fit.model_params;
     validate_model_schema(cal.model);
     const auto n = cal.channels.size();
     if (!n || cal.parameters.rows() != static_cast<Index>(n) || cal.parameters.cols() != static_cast<Index>(cal.model.parameters.size()) ||
@@ -458,7 +458,7 @@ void write_fit_ecsv(const std::filesystem::path &path, const AcquisitionInfo &in
         if (!unique.insert(names[c]).second ||
             (c >= 3 && c < 3 + cal.model.parameters.size() &&
              std::find(diagnostics.begin(), diagnostics.end(), names[c]) != diagnostics.end()))
-            throw Error(ErrorCode::calibration, "parameter collides with report column: " + names[c]);
+            throw Error(ErrorCode::model_params, "parameter collides with report column: " + names[c]);
         auto col = !acquisition_format && integers.contains(names[c])
                        ? tula::ecsv::make_column_node<std::int64_t>(names[c])
                        : tula::ecsv::make_column_node<double>(names[c]);
@@ -469,7 +469,7 @@ void write_fit_ecsv(const std::filesystem::path &path, const AcquisitionInfo &in
         header["datatype"].push_back(col);
     }
     if (acquisition_format && cal.model != S21WithGainLinTrend::schema())
-        throw Error(ErrorCode::calibration, "legacy export requires the v1 model schema and order");
+        throw Error(ErrorCode::model_params, "legacy export requires the v1 model schema and order");
     detail::Publication product(path);
     std::ofstream out(product.temporary, std::ios::out | std::ios::noreplace);
     if (!out)
@@ -502,7 +502,7 @@ void write_fit_ecsv(const std::filesystem::path &path, const AcquisitionInfo &in
 }
 
 void write_axis_ecsv(const std::filesystem::path &path, const AcquisitionInfo &input,
-                     const AcquisitionIndex &index, AxisTable which) {
+                     const BlockIndex &index, AxisTable which) {
     validate_index(index);
     auto write = [&](const auto &table) {
         validate_columns(table);

@@ -8,14 +8,14 @@
 #include <unordered_map>
 
 namespace kids::io {
-using namespace reduction;
+using namespace reduce;
 using detail::check;
 
 namespace {
 std::uint32_t fit_flag(double value) {
     if (!std::isfinite(value) || value < 0 || std::trunc(value) != value ||
         value > std::numeric_limits<std::uint32_t>::max()) {
-        throw Error(ErrorCode::calibration, "fit flag must be a nonnegative uint32 value");
+        throw Error(ErrorCode::model_params, "fit flag must be a nonnegative uint32 value");
     }
     return static_cast<std::uint32_t>(value);
 }
@@ -226,7 +226,7 @@ Matrix ToltecReader::tone_hz() const {
     tones *= detail::hz_factor(f.units(v));
     return tones;
 }
-AcquisitionIndex ToltecReader::sample_index(IndexOptions options,
+BlockIndex ToltecReader::sample_index(IndexOptions options,
                                             std::span<const SampleRange> explicit_blocks) const {
     auto &f = impl_->file;
     if (options.sample_origin != 0) {
@@ -283,7 +283,7 @@ AcquisitionIndex ToltecReader::sample_index(IndexOptions options,
     }
     return result;
 }
-AcquisitionIndex ToltecReader::index(IndexOptions options,
+BlockIndex ToltecReader::index(IndexOptions options,
                                      std::span<const SampleRange> explicit_blocks,
                                      std::optional<Index> tone_block) const {
     auto &f = impl_->file;
@@ -353,7 +353,7 @@ AcquisitionIndex ToltecReader::index(IndexOptions options,
     }
     return result;
 }
-AcquisitionStatus ToltecReader::status(const AcquisitionIndex &index, CompletionEvidence evidence) const {
+AcquisitionStatus ToltecReader::status(const BlockIndex &index, CompletionEvidence evidence) const {
     if (index.samples != SampleRange{0, info().samples})
         throw Error(ErrorCode::selection, "completion index does not cover this input snapshot");
     validate_index(index);
@@ -373,21 +373,21 @@ AcquisitionStatus ToltecReader::status(const AcquisitionIndex &index, Completion
     if (const auto packets = packet_counts()) result.packet_check = inspect_packets(index, *packets);
     return result;
 }
-Calibration ToltecReader::header_calibration(std::optional<Eigen::Index> block) const {
+ModelParamsTable ToltecReader::model_params_table(std::optional<Eigen::Index> block) const {
     auto &f = impl_->file;
     int v = f.var("Header.Toltec.ModelParams"), h = f.var("Header.Toltec.ModelParamsHeader");
     auto shape = f.shape(v), hs = f.shape(h);
     if (shape.size() != 3 || hs.size() != 2 || hs[0] != shape[1] ||
         shape[2] != info().channels.size() || !hs[1]) {
-        throw Error(ErrorCode::shape, "invalid header calibration layout");
+        throw Error(ErrorCode::shape, "invalid header model_params layout");
     }
     if (!block && shape[0] != 1) {
-        throw Error(ErrorCode::calibration,
-                    "multiple header model blocks: specify a calibration block");
+        throw Error(ErrorCode::model_params,
+                    "multiple header model blocks: specify a model_params block");
     }
     auto b = block.value_or(0);
     if (b < 0 || static_cast<std::size_t>(b) >= shape[0]) {
-        throw Error(ErrorCode::selection, "calibration block is out of range");
+        throw Error(ErrorCode::selection, "model_params block is out of range");
     }
     std::vector<char> names(detail::elements(hs));
     check(nc_get_var_text(f.id, h, names.data()));
@@ -399,7 +399,7 @@ Calibration ToltecReader::header_calibration(std::optional<Eigen::Index> block) 
             name.pop_back();
         }
         if (name.empty() || !columns.emplace(name, p).second) {
-            throw Error(ErrorCode::calibration, "empty or duplicate model parameter name");
+            throw Error(ErrorCode::model_params, "empty or duplicate model parameter name");
         }
     }
     Matrix values(shape[1], shape[2]);
@@ -409,11 +409,11 @@ Calibration ToltecReader::header_calibration(std::optional<Eigen::Index> block) 
     auto row = [&](std::string_view name) {
         auto it = columns.find(std::string(name));
         if (it == columns.end()) {
-            throw Error(ErrorCode::calibration, "missing model parameter: " + std::string(name));
+            throw Error(ErrorCode::model_params, "missing model parameter: " + std::string(name));
         }
         return values.row(it->second);
     };
-    Calibration cal;
+    ModelParamsTable cal;
     cal.model = S21WithGainLinTrend::schema(); // legacy header profile
     cal.channels = info().channels;
     if (auto schema = f.text_attribute(v, ("model_schema_" + std::to_string(b)).c_str()); schema && !schema->empty())
@@ -437,11 +437,11 @@ Calibration ToltecReader::header_calibration(std::optional<Eigen::Index> block) 
     return cal;
 }
 
-Calibration read_calibration_ecsv(const std::filesystem::path &path,
+ModelParamsTable read_model_params_ecsv(const std::filesystem::path &path,
                                   std::span<const Index> positional) {
     std::ifstream input(path);
     if (!input) {
-        throw Error(ErrorCode::input, "cannot open calibration: " + path.string());
+        throw Error(ErrorCode::input, "cannot open model_params: " + path.string());
     }
     auto header = tula::ecsv::ECSVHeader::read(input);
     if (header.delimiter() != ' ' && header.delimiter() != ',') {
@@ -450,33 +450,33 @@ Calibration read_calibration_ecsv(const std::filesystem::path &path,
     std::unordered_map<std::string, std::size_t> columns;
     for (std::size_t c = 0; c < header.size(); ++c) {
         if (!columns.emplace(header.cols()[c].name, c).second) {
-            throw Error(ErrorCode::calibration, "duplicate ECSV column name");
+            throw Error(ErrorCode::model_params, "duplicate ECSV column name");
         }
     }
     auto column = [&](std::string_view name) {
         auto it = columns.find(std::string(name));
         if (it == columns.end()) {
-            throw Error(ErrorCode::calibration, "missing ECSV column: " + std::string(name));
+            throw Error(ErrorCode::model_params, "missing ECSV column: " + std::string(name));
         }
         const auto &col = header.cols()[it->second];
         if (col.subtype || (col.datatype != "float64" && col.datatype != "float32" &&
                             col.datatype != "int64" && col.datatype != "int32")) {
-            throw Error(ErrorCode::calibration,
-                        "calibration columns must be scalar numeric values: " + std::string(name));
+            throw Error(ErrorCode::model_params,
+                        "model_params columns must be scalar numeric values: " + std::string(name));
         }
         return it->second;
     };
-    Calibration cal;
+    ModelParamsTable cal;
     cal.model = S21WithGainLinTrend::schema(); // unversioned legacy ECSV profile
     const auto meta = detail::ecsv_metadata(header.meta());
     if (meta["schema"] && meta["schema"].as<std::string>() != "kids.fit/1")
-        throw Error(ErrorCode::calibration, "unsupported fit report schema");
+        throw Error(ErrorCode::model_params, "unsupported fit report schema");
     const bool explicit_schema = static_cast<bool>(meta["model_schema"]);
     if (explicit_schema) cal.model = detail::read_model_schema(meta["model_schema"]);
     if (meta["model"] && meta["model"].as<std::string>() != cal.model.name)
-        throw Error(ErrorCode::calibration, "model identity disagrees with model_schema");
+        throw Error(ErrorCode::model_params, "model identity disagrees with model_schema");
     if (meta["schema"] && !explicit_schema)
-        throw Error(ErrorCode::calibration, "versioned fit reports require model_schema");
+        throw Error(ErrorCode::model_params, "versioned fit reports require model_schema");
     std::vector<std::size_t> fields{column("f_in")};
     std::vector<double> factors{detail::hz_factor(header.cols()[fields[0]].unit.value_or(""))};
     const auto known = S21WithGainLinTrend::schema();
@@ -484,7 +484,7 @@ Calibration read_calibration_ecsv(const std::filesystem::path &path,
         const auto field = column(parameter.name);
         const auto unit = header.cols()[field].unit.value_or("");
         if (explicit_schema && unit != parameter.unit)
-            throw Error(ErrorCode::calibration, "column unit disagrees with model_schema: " + parameter.name);
+            throw Error(ErrorCode::model_params, "column unit disagrees with model_schema: " + parameter.name);
         double factor = 1;
         if (cal.model.name == known.name && cal.model.version == known.version) {
             const auto it = std::find_if(known.parameters.begin(), known.parameters.end(),
@@ -493,7 +493,7 @@ Calibration read_calibration_ecsv(const std::filesystem::path &path,
                 factor = detail::hz_factor(unit);
                 parameter.unit = "Hz";
             } else if (!unit.empty() && unit != "1") {
-                throw Error(ErrorCode::calibration, "unsupported model coefficient unit: " + unit);
+                throw Error(ErrorCode::model_params, "unsupported model coefficient unit: " + unit);
             } else parameter.unit = "";
         }
         fields.push_back(field);
@@ -544,10 +544,10 @@ Calibration read_calibration_ecsv(const std::filesystem::path &path,
             try {
                 value = std::stod(text, &used);
             } catch (const std::exception &) {
-                throw Error(ErrorCode::calibration, "invalid numeric ECSV calibration cell");
+                throw Error(ErrorCode::model_params, "invalid numeric ECSV model_params cell");
             }
             if (used != text.size()) {
-                throw Error(ErrorCode::calibration, "invalid numeric ECSV calibration cell");
+                throw Error(ErrorCode::model_params, "invalid numeric ECSV model_params cell");
             }
             return value; // NaN/Inf are failed fits, not malformed table rows.
         };
@@ -583,8 +583,8 @@ Calibration read_calibration_ecsv(const std::filesystem::path &path,
         for (const auto &entry : map) {
             auto key = entry.first.as<std::string>();
             if (key == "__serialized_columns__") {
-                throw Error(ErrorCode::calibration, "serialized or masked ECSV columns are not "
-                                                    "supported by the scalar calibration profile");
+                throw Error(ErrorCode::model_params, "serialized or masked ECSV columns are not "
+                                                    "supported by the scalar model_params profile");
             }
             if (key == "accumlen" || key == "Header.Toltec.AccumLen") {
                 auto value = entry.second.as<double>();

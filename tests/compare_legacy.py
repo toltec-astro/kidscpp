@@ -4,7 +4,7 @@ This is an optional integration check, not a performance benchmark. Requires
 NumPy, Astropy and netCDF4. It never changes the legacy checkout or raw inputs.
 Every invocation, exit status and log is retained below --output. Use a new
 output directory for each run. Legacy fitting runs only to obtain its processed
-sweep and a calibration for the solve comparison; v3 fitting is not tested.
+sweep and a model_params for the solve comparison; v3 fitting is not tested.
 """
 import argparse
 import hashlib
@@ -134,9 +134,9 @@ def validate_report(report):
                 totals.get(key, 0) > 0 and nans.get(key) == totals[key]
                 for key in ("Data.Kids.xs", "Data.Kids.rs"))
             matches = (old_code == new_code == 0 and correct_counts
-                       and case.get("native_all_invalid_calibration", False)
+                       and case.get("native_all_invalid_model", False)
                        and case.get("channel_identity_preserved", False))
-            reason = "both retain all channels with NaN x/r; v3 explicitly flags unusable calibration"
+            reason = "both retain all channels with NaN x/r; v3 explicitly flags unusable model_params"
         require(matches, f"{name}: outcome differs from the documented behavior")
         if matches:
             differences.append({"case": name, "reason": reason})
@@ -190,28 +190,28 @@ class Comparison:
         self.save()
         return result
 
-    def legacy_solve(self, name, source, calibration=None, extra=()):
+    def legacy_solve(self, name, source, model_params=None, extra=()):
         dest = self.root / f"{name}-old.nc"
-        cal = (["--solver_fitreportfile", calibration] if calibration else
+        cal = (["--solver_fitreportfile", model_params] if model_params else
                ["--solver_fitreportdir", self.empty_reports])
         result = self.run(name + "-old", [self.args.legacy, source, "--grppiex", "seq",
                                          "-l", "info", *cal, *extra, "-o", dest])
         return dest, result
 
-    def native_solve(self, name, source, calibration=None, extra=()):
+    def native_solve(self, name, source, model_params=None, extra=()):
         dest = self.root / f"{name}-new.nc"
-        cal = (["--calibration", calibration, "--calibration-order", "input"] if calibration else
-               ["--calibration-accumlen", "524288"])
+        cal = (["--model-params", model_params, "--model-params-order", "input"] if model_params else
+               ["--model-params-accumlen", "524288"])
         result = self.run(name + "-new", [self.args.native, "solve", source, "-o", dest,
                                          *cal, *extra])
         return dest, result
 
-    def time_case(self, name, source, calibration=None, channels=None,
+    def time_case(self, name, source, model_params=None, channels=None,
                   old_extra=(), new_extra=(), note=None):
-        old, old_result = self.legacy_solve(name, source, calibration, old_extra)
+        old, old_result = self.legacy_solve(name, source, model_params, old_extra)
         if channels is not None:
             new_extra = [*new_extra, "--channels", ",".join(map(str, channels))]
-        new, new_result = self.native_solve(name, source, calibration, new_extra)
+        new, new_result = self.native_solve(name, source, model_params, new_extra)
         case = {"case": name, "input": str(source), "input_sha256": fingerprint(source),
                 "legacy_returncode": old_result["returncode"],
                 "native_returncode": new_result["returncode"], "note": note}
@@ -232,17 +232,17 @@ class Comparison:
                 case["channel_identity_preserved"] = bool(np.array_equal(values(b, "chan"), expected_channels))
                 flags = values(b, "flags")
                 case["native_flagged_values"] = int(np.count_nonzero(flags))
-                case["native_all_invalid_calibration"] = bool(
+                case["native_all_invalid_model"] = bool(
                     flags.size and np.all(flags & 8) and
                     np.isnan(values(b, "x")).all() and np.isnan(values(b, "r")).all())
                 quality = values(b, "calibration_flags")
                 case["native_nonphysical_channels"] = int(np.count_nonzero(quality & 1))
                 case["native_unusable_channels"] = int(np.count_nonzero(quality & 2))
                 case["normalization"] = float(b.iq_normalization)
-                if calibration is not None:
-                    source_flags = Table.read(calibration, format="ascii.ecsv")["flag"]
+                if model_params is not None:
+                    source_flags = Table.read(model_params, format="ascii.ecsv")["flag"]
                     case["fit_flags_preserved"] = bool(np.array_equal(values(b, "fit_flag"), source_flags[expected_channels]))
-        if old_result["returncode"] == new_result["returncode"] == 0 and not case.get("native_all_invalid_calibration", False):
+        if old_result["returncode"] == new_result["returncode"] == 0 and not case.get("native_all_invalid_model", False):
             with netCDF4.Dataset(old) as a, netCDF4.Dataset(new) as b:
                 case["comparisons"] = {}
                 for old_key, new_key in (("Data.Kids.xs", "x"), ("Data.Kids.rs", "r")):
@@ -345,7 +345,7 @@ def main():
     invalid_header = base / "ics/toltec0/toltec0_018230_111_0000_2024_05_20_13_40_08_timestream.nc"
     modern_time = base / "tcs/toltec0/toltec0_131289_000_0002_2025_03_19_12_25_40.nc"
     for name, path in (("header-2024", invalid_header), ("header-2025", modern_time)):
-        check.time_case(name, path, note="Zero-gain header: retain all channels with NaN x/r and invalid_calibration flags.")
+        check.time_case(name, path, note="Zero-gain header: retain all channels with NaN x/r and invalid_model flags.")
     # Reuse the exact fit report produced by the legacy executable in both
     # solvers. The all-channel case is the acquisition gate; explicit selection
     # below is only an additional low-level API/ordering check.
@@ -361,7 +361,7 @@ def main():
                                    "selection_policy": "finite model, positive frequencies/Qr/Qc, nonzero gain; not a fit-quality cut"}
     check.time_case("external-fit-all", modern_time, fit, note="Acquisition: preserve all input channels and source fit flags, including negative Qr.")
     check.time_case("external-fit-selected", modern_time, fit, channels,
-                    note="Compare all samples for explicitly selected valid calibration rows.")
+                    note="Compare all samples for explicitly selected valid model_params rows.")
     check.time_case("external-fit-slice-chunk", modern_time, fit, channels[::-1],
                     old_extra=["--solver_sample_slice", "37:5000", "--solver_chunk_size", "1024"],
                     new_extra=["--samples", "37", "5000", "--chunk-samples", "1024", "--execution", "thr", "--threads", "2"],

@@ -1,4 +1,4 @@
-#include <kids/io/reduction.h>
+#include <kids/io/toltec.h>
 #include "../io/model_schema_detail.h"
 #include <kids/timestream/solver.h>
 #include <kids/timestream/solver_psd.h>
@@ -14,7 +14,7 @@ double number(const TimeStreamSolver::Config &config, const char *key) {
             if constexpr (std::is_arithmetic_v<T> && !std::is_same_v<T, bool>) {
                 return static_cast<double>(value);
             } else {
-                throw reduction::Error(reduction::ErrorCode::input,
+                throw reduce::Error(reduce::ErrorCode::input,
                                        "expected numeric configuration field: " + std::string(key));
             }
         },
@@ -25,7 +25,7 @@ TimeStreamSolver::TimeStreamSolver(const Config &config_) : config(config_) {}
 
 TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &data,
                                                     const Config &override) const {
-    namespace kr = reduction;
+    namespace kr = reduce;
     Config options{config};
     options.update(override);
     if (options.has("fitreportdir")) {
@@ -36,7 +36,7 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
     const auto ntimes = data.is().rows(), ntones = data.is().cols();
     std::vector<kr::Index> channels(ntones);
     std::iota(channels.begin(), channels.end(), 0);
-    kr::Calibration cal;
+    kr::ModelParamsTable cal;
     if (options.has("fitreportfile")) {
         std::string order =
             options.has("calibration_order") ? options.get_str("calibration_order") : "channel_id";
@@ -44,7 +44,7 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
             throw kr::Error(kr::ErrorCode::selection,
                             "calibration_order must be channel_id or input");
         }
-        cal = io::read_calibration_ecsv(options.get_str("fitreportfile"),
+        cal = io::read_model_params_ecsv(options.get_str("fitreportfile"),
                                         order == "input" ? std::span<const kr::Index>{channels}
                                                          : std::span<const kr::Index>{});
     } else {
@@ -55,7 +55,7 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
         auto row = [&](std::string_view name) {
             auto it = std::find(names.begin(), names.end(), name);
             if (it == names.end() || std::count(names.begin(), names.end(), name) != 1) {
-                throw kr::Error(kr::ErrorCode::calibration,
+                throw kr::Error(kr::ErrorCode::model_params,
                                 "missing or duplicate calibration field: " + std::string(name));
             }
             return axis.data.row(std::distance(names.begin(), it));
@@ -72,7 +72,7 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
                 const auto value = row("flag")(c);
                 if (!std::isfinite(value) || value < 0 || std::trunc(value) != value ||
                     value > std::numeric_limits<std::uint32_t>::max())
-                    throw kr::Error(kr::ErrorCode::calibration, "invalid header fit flag");
+                    throw kr::Error(kr::ErrorCode::model_params, "invalid header fit flag");
                 cal.fit_flags.push_back(static_cast<std::uint32_t>(value));
             }
         }
@@ -92,7 +92,7 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
         }
         cal.accumlen = value;
     }
-    auto prepared = kr::prepare_calibration(cal, channels);
+    auto prepared = kr::TimeStreamSolver(cal, channels);
     double norm;
     if (options.has("normalization")) {
         norm = number(options, "normalization");
@@ -109,13 +109,13 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
     }
     auto ex = tula::grppi_utils::dyn_ex(options.has("exmode") ? options.get_str("exmode") : "seq");
     TimeStreamSolverResult result(data);
-    result.calibration = prepared.calibration();
+    result.calibration = prepared.model_params();
     result.calibration_flags = prepared.flags();
     result.extra_output = options.has("extra_output") && options.get_typed<bool>("extra_output");
     result.data_out.xs.data.resize(ntimes, ntones);
     result.data_out.rs.data.resize(ntimes, ntones);
     result.flags.resize(ntimes, ntones);
-    result.fs = prepared.calibration().f_in_hz;
+    result.fs = prepared.model_params().f_in_hz;
     if (result.extra_output) {
         result.its.resize(ntimes, ntones);
         result.qts.resize(ntimes, ntones);
@@ -191,7 +191,7 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
         }
     }
     result.data_out.meta = data.meta;
-    result.data_out.meta.set("modelspec", prepared.calibration().model.name);
+    result.data_out.meta.set("modelspec", prepared.model_params().model.name);
     result.data_out.meta.set("kind", std::string("SolvedTimeStream"));
     result.data_out.meta.set("calibration_source", cal.source);
     result.data_out.meta.set("iq_normalization", norm);

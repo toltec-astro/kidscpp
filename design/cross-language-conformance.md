@@ -12,6 +12,23 @@ Native fitting now has a separate normative [kids.fit/1 reference](fitting.md),
 including model gauges, objectives, missing-pair rules, flags and acquisition
 tune publication. It builds on ACQ-01–09; it does not replace their rules.
 
+## Current processing vocabulary (2026-10-06)
+
+Both implementations use `BlockIdentify → SweepReduce/TimestreamReduce →
+DataProdOutput`. Native opening and metadata remain acquisition-level operations;
+block identification is explicit. Python `BlockIdentify` builds processing scopes
+from `.block_index`; C++ returns block/axis tables and acquisition status.
+The representations differ; identities, bounds, units and numeric contracts agree.
+Standalone file jobs compose these operations. C++ `SweepFitter` and
+`TimeStreamSolver` are scientific operations within that workflow.
+
+C++ model data is `ModelParamsTable`; solver coefficients are internal reusable
+state. Public `SweepPlan` is removed; `SweepReduceConfig` provides selection and
+grouping. Serialized schemas and the independent conformance fixtures remain
+unchanged. Current Python code uses `tolteca_kidsproc.reduce_sweep_samples`,
+`tolteca_kids.BlockIdentify` and `SweepReduce`; older design proposals and dated
+benchmarks below retain their historical names.
+
 ## Start here for the Python implementation
 
 1. Implement acquisition indexing and its diagnostics in the low-level Python
@@ -270,7 +287,7 @@ be presented as a checked, zero-loss stream.
 
 ## ACQ-07 — Reduction preserves received frequency/I/Q pairing
 
-Plans reference this index's probe IDs and received sample spans. Frequency
+Reduction bins reference this index's probe IDs and received sample spans. Frequency
 bins group all probes with exactly equal LO within a selected block and sort
 by LO; dwell bins preserve acquisition order. Selected block/channel order is
 preserved. Merging revisited frequencies weights **samples**, not probe means.
@@ -396,7 +413,7 @@ semantics still need an explicit contract. See
 [NumPy mean](https://numpy.org/doc/stable/reference/generated/numpy.mean.html)
 and [NumPy std](https://numpy.org/doc/stable/reference/generated/numpy.std.html).
 
-The native implementation now exists, including `kids::reduction`, standalone
+The native implementation now exists, including `kids::reduce`, standalone
 file workflows and independently specified conformance fixtures. See the
 [native implementation and Python handoff](native-implementation.md) for the
 implemented contract and validation. Python extraction and the cross-repository
@@ -477,7 +494,7 @@ one Python plan implementation. Datamodel adapters read/normalize metadata,
 materialize selected I/Q only when needed, and attach xarray/Astropy metadata
 to the result. Diagnostics stay in the established scientific Python modules.
 
-Kidscpp has its own equivalents under `kids::reduction`, using Eigen directly,
+Kidscpp has its own equivalents under `kids::reduce`, using Eigen directly,
 with model/kind templates where they serve real consumers. Its CLI and Citlali
 call that native implementation. GrPPI scheduling and native YAML/ECSV/NetCDF
 remain supported. No cross-language adapter is required for ordinary use.

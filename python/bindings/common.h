@@ -1,6 +1,7 @@
 #pragma once
-#include <kids/reduction/acquisition.h>
-#include <kids/reduction/timestream.h>
+#include <kids/data/acquisition.h>
+#include <kids/reduce/sweep.h>
+#include <kids/reduce/timestream.h>
 #include <nanobind/eigen/dense.h>
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
@@ -9,7 +10,7 @@
 #include <nanobind/stl/vector.h>
 
 namespace nb = nanobind;
-namespace kr = kids::reduction;
+namespace kr = kids::reduce;
 using namespace nb::literals;
 
 template <typename T>

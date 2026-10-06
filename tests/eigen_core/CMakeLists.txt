@@ -8,9 +8,9 @@ find_package(GTest CONFIG REQUIRED)
 enable_testing()
 get_filename_component(KIDS_SOURCE "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 add_executable(kids_eigen_core
-    "${KIDS_SOURCE}/src/kids/reduction/acquisition.cpp"
-    "${KIDS_SOURCE}/src/kids/reduction/sweep.cpp"
-    "${KIDS_SOURCE}/src/kids/reduction/timestream.cpp"
+    "${KIDS_SOURCE}/src/kids/reduce/acquisition.cpp"
+    "${KIDS_SOURCE}/src/kids/reduce/sweep.cpp"
+    "${KIDS_SOURCE}/src/kids/reduce/timestream.cpp"
     "${KIDS_SOURCE}/tests/test_reduction.cpp")
 target_include_directories(kids_eigen_core PRIVATE "${KIDS_SOURCE}/include")
 target_compile_features(kids_eigen_core PRIVATE cxx_std_23)

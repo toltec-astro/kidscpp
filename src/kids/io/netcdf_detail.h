@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <kids/io/reduction.h>
+#include <kids/io/toltec.h>
 #include <limits>
 #include <netcdf.h>
 #include <numeric>
@@ -12,7 +12,7 @@
 namespace kids::io::detail {
 inline void check(int status, std::string_view context = {}) {
     if (status != NC_NOERR) {
-        throw reduction::Error(reduction::ErrorCode::input,
+        throw reduce::Error(reduce::ErrorCode::input,
                                std::string(context) + ": " + nc_strerror(status));
     }
 }
@@ -29,14 +29,14 @@ inline double hz_factor(std::string_view unit) {
     if (unit == "GHz") {
         return 1e9;
     }
-    throw reduction::Error(reduction::ErrorCode::frequency,
+    throw reduce::Error(reduce::ErrorCode::frequency,
                            "unsupported frequency unit: " + std::string(unit));
 }
 inline std::size_t elements(const std::vector<std::size_t> &shape) {
     std::size_t n = 1;
     for (auto size : shape) {
         if (size && n > static_cast<std::size_t>(std::numeric_limits<Eigen::Index>::max()) / size) {
-            throw reduction::Error(reduction::ErrorCode::shape,
+            throw reduce::Error(reduce::ErrorCode::shape,
                                    "array size exceeds addressable range");
         }
         n *= size;
@@ -96,7 +96,7 @@ struct NcFile {
         }
         check(status, name);
         if (count != 1) {
-            throw reduction::Error(reduction::ErrorCode::input,
+            throw reduce::Error(reduce::ErrorCode::input,
                                    "expected scalar attribute: " + std::string(name));
         }
         double result;
@@ -115,7 +115,7 @@ struct NcFile {
     std::string units(int v) const { return text_attribute(v, "units").value_or(""); }
     void decode(int v, std::span<double> data) const {
         if (nc_inq_att(id, v, "_Unsigned", nullptr, nullptr) == NC_NOERR) {
-            throw reduction::Error(reduction::ErrorCode::input,
+            throw reduce::Error(reduce::ErrorCode::input,
                                    "packed unsigned reinterpretation is outside the "
                                    "supported NetCDF profile");
         }
@@ -123,7 +123,7 @@ struct NcFile {
         const double offset = attribute(v, "add_offset").value_or(0);
         auto fill = attribute(v, "_FillValue"), missing = attribute(v, "missing_value");
         if (!std::isfinite(scale) || !std::isfinite(offset)) {
-            throw reduction::Error(reduction::ErrorCode::input,
+            throw reduce::Error(reduce::ErrorCode::input,
                                    "nonfinite NetCDF packing metadata");
         }
         for (auto &x : data) {
@@ -136,7 +136,7 @@ struct NcFile {
     }
     void read(int v, std::span<double> data) const {
         if (data.size() != elements(shape(v))) {
-            throw reduction::Error(reduction::ErrorCode::shape, "NetCDF buffer size mismatch");
+            throw reduce::Error(reduce::ErrorCode::shape, "NetCDF buffer size mismatch");
         }
         if (data.empty()) {
             return;
@@ -151,13 +151,13 @@ struct NcFile {
         return x;
     }
     double frequency(const char *name) const { return scalar(name) * hz_factor(units(var(name))); }
-    reduction::Matrix rows(int v, reduction::SampleRange range) const {
+    reduce::Matrix rows(int v, reduce::SampleRange range) const {
         auto s = shape(v);
         if (s.size() != 2 || range.begin < 0 || range.end < range.begin ||
             static_cast<std::size_t>(range.end) > s[0]) {
-            throw reduction::Error(reduction::ErrorCode::shape, "invalid NetCDF row selection");
+            throw reduce::Error(reduce::ErrorCode::shape, "invalid NetCDF row selection");
         }
-        reduction::Matrix out(range.size(), s[1]);
+        reduce::Matrix out(range.size(), s[1]);
         if (out.size()) {
             const std::size_t start[]{static_cast<std::size_t>(range.begin), 0},
                 count[]{static_cast<std::size_t>(range.size()), s[1]};
@@ -173,7 +173,7 @@ struct Publication {
     bool owns_temporary{false};
     explicit Publication(const std::filesystem::path &path) : destination(path) {
         if (std::filesystem::exists(path)) {
-            throw reduction::Error(reduction::ErrorCode::input,
+            throw reduce::Error(reduce::ErrorCode::input,
                                    "output already exists: " + path.string());
         }
         temporary = path;
@@ -222,7 +222,7 @@ struct Product : Publication {
         check(nc_put_att_double(file.id, NC_GLOBAL, name, NC_DOUBLE, 1, &value), name);
     }
     void common(const AcquisitionInfo &input, const char *kind) {
-        text("contract", reduction::contract_version);
+        text("contract", reduce::contract_version);
         text("kind", kind);
         text("source", input.source);
         text("channel_identity", "original TolTEC tone column, zero based");
@@ -230,7 +230,7 @@ struct Product : Publication {
             number(key.c_str(), value);
         }
     }
-    void put(int v, reduction::Samples data) {
+    void put(int v, reduce::Samples data) {
         if (data.size()) {
             check(nc_put_var_double(file.id, v, data.data()));
         }

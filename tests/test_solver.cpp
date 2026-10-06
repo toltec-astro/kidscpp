@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 #include <kids/timestream/solver.h>
-#include <kids/reduction/types.h>
+#include <kids/data/types.h>
 
 #include <Eigen/Core>
 
@@ -105,25 +105,25 @@ TEST(TimestreamSolver, BadModelRemainsInItsOriginalChannelSlot) {
     data.wcs.tone_axis.data(2, 0) = -2; // Qr
     auto result = solver(data);
     EXPECT_EQ(result.calibration.fit_flags, (std::vector<std::uint32_t>{256}));
-    EXPECT_EQ(result.calibration_flags(0), kids::reduction::nonphysical_model);
+    EXPECT_EQ(result.calibration_flags(0), kids::reduce::nonphysical_model);
     EXPECT_TRUE(result.data_out.xs.data.isConstant(0.25));
     data.wcs.tone_axis.data(6, 0) = 0; // zero complex gain
     result = solver(data);
     EXPECT_EQ(result.data_out.xs.data.cols(), 1);
     EXPECT_TRUE(result.data_out.xs.data.array().isNaN().all());
-    EXPECT_TRUE((result.flags.array() == kids::reduction::invalid_calibration).all());
+    EXPECT_TRUE((result.flags.array() == kids::reduce::invalid_model).all());
 }
 
 TEST(TimestreamSolver, RejectsDiscoveryAndNeverFallsBackFromAnExplicitFile) {
     const auto data = make_raw_timestream();
     const kids::TimeStreamSolver solver{{{"normalization", 1.0}}};
     EXPECT_THROW((void)solver(data, {{"fitreportdir", std::string("/tmp")}}),
-                 kids::reduction::Error);
+                 kids::reduce::Error);
     EXPECT_THROW(
         (void)solver(data, {{"fitreportfile", std::string("/missing-kidscpp-calibration.ecsv")}}),
-        kids::reduction::Error);
+        kids::reduce::Error);
     const kids::TimeStreamSolver no_normalization{{}};
-    EXPECT_THROW((void)no_normalization(data), kids::reduction::Error);
+    EXPECT_THROW((void)no_normalization(data), kids::reduce::Error);
 }
 
 TEST(TimestreamSolver, OwnsContextAndHandlesEmptyAndFractionalNormalization) {
@@ -151,5 +151,5 @@ TEST(TimestreamSolver, NeverInterpretsAnUnknownHeaderSchemaAsGainLinTrend) {
     auto data = make_raw_timestream();
     data.meta.set("model_schema", std::string("{name: FutureModel, version: 1, parameters: [{name: Qr, unit: ''}]}"));
     kids::TimeStreamSolver solver({});
-    EXPECT_THROW((void)solver(data), kids::reduction::Error);
+    EXPECT_THROW((void)solver(data), kids::reduce::Error);
 }

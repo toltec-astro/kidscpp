@@ -14,9 +14,9 @@ must use the local checkouts with `+fitting`; release pins are not advanced here
 
 | Layer | API / target | Responsibility |
 | --- | --- | --- |
-| Equations | `reduction/model.h`, `kids::reduction` | Scalar-templated CRTP equations, independent of Ceres and runners |
+| Equations | `model/gainlintrend.h`, `kids::reduce` | Scalar-templated CRTP equations, independent of Ceres and runners |
 | Channel | `fit_channel`, `kids::fitting` | D21 initialization, two S21 fits, flags, diagnostics |
-| Sweep | `workflow::fit`, `kids::workflow` | Eigen columns, channel identity, GrPPI execution |
+| Sweep | `reduce::SweepFitter`, `kids::workflow` target | Eigen columns, channel identity, GrPPI execution |
 | File | `workflow::run(FitJob)`, `kidscpp fit` | Input selection, reduction, NetCDF/ECSV, logging, publication |
 
 The public fitting interface uses spans and ordinary value types; it does not
@@ -24,7 +24,7 @@ expose Ceres. The numerical implementation uses Tula's `ceres_utils` helper,
 `AutoDiffCostFunction`, `SubsetManifold`, `DENSE_QR` and one Ceres thread per
 channel. Workflow parallelism uses the existing GrPPI execution policies.
 Default execution is sequential, suitable for thirteen independent ROACH jobs.
-There is no global pool. `kids::reduction` remains Eigen-only. The installed
+There is no global pool. `kids::reduce` remains Eigen-only. The installed
 Tula package still discovers its enabled dependency closure even when a consumer
 requests only fitting; the fitting target itself does not link file I/O/runners.
 
@@ -39,7 +39,7 @@ exported model. With `t = 2 Qr (f-fr)/fr`,
 The concrete model owns its parameter declaration and compile-time Ceres block
 size. Storage and workflows do **not** prescribe eleven columns. `ModelSchema`
 carries a name, positive version, and ordered `{name, unit}` parameter records;
-`Calibration.parameters` is a dynamic channel-by-parameter matrix and
+`ModelParamsTable.parameters` is a dynamic channel-by-parameter matrix and
 `ChannelFit.parameters` is a vector. A library-created calibration must supply
 its schema explicitly. The workflow obtains its schema from channel fit results.
 All channels in one table share that descriptor.
@@ -241,7 +241,7 @@ See Tlaloc's `docs/kids-model-ecsv.md` for configuration and tests.
 kidscpp fit observation_tune.nc
 kidscpp fit observation_tune.nc -o results/observation_tune.ecsv \
   --processed-output results/sweep.nc --probe-output results/probes.ecsv
-kidscpp solve timestream.nc -o solved.nc --calibration results/observation_tune.ecsv
+kidscpp solve timestream.nc -o solved.nc --model-params results/observation_tune.ecsv
 ```
 
 ```yaml

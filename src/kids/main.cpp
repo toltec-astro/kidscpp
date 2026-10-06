@@ -2,14 +2,14 @@
 #include <chrono>
 #include <iostream>
 #include <kids/config.h>
-#include <kids/reduction/workflow.h>
+#include <kids/reduce/workflow.h>
 #include <set>
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <tula/logging.h>
 #include <yaml-cpp/yaml.h>
 
-namespace kw = kids::workflow;
-namespace kr = kids::reduction;
+namespace kw = kids::reduce;
+namespace kr = kids::reduce;
 namespace {
 void keys(const YAML::Node &node, std::initializer_list<std::string_view> allowed) {
     if (!node.IsMap()) {
@@ -75,8 +75,8 @@ kr::FitLoss fit_loss(const std::string &value) {
     throw std::invalid_argument("unknown fit loss: " + value);
 }
 kw::Report yaml_job(const std::filesystem::path &path) {
-    const auto doc = YAML::LoadFile(path.string());
-    keys(doc, {"schema", "operation", "input", "output", "calibration", "selection", "execution",
+    auto doc = YAML::LoadFile(path.string());
+    keys(doc, {"schema", "operation", "input", "output", "model_params", "calibration", "selection", "execution",
                "normalization", "sweep", "tables", "tone_block", "fit", "legacy_output",
                "processed_output"});
     if (!doc["schema"] || doc["schema"].as<std::string>() != "kids.job/1") {
@@ -100,6 +100,9 @@ kw::Report yaml_job(const std::filesystem::path &path) {
                 job.probe_output = resolve(node["probe"]);
         }
     };
+    if (doc["model_params"] && doc["calibration"])
+        throw std::invalid_argument("choose one model_params source");
+    if (doc["calibration"]) doc["model_params"] = doc["calibration"];
     const auto operation = doc["operation"].as<std::string>();
     if (operation != "fit" && (doc["fit"] || doc["legacy_output"] || doc["processed_output"]))
         throw std::invalid_argument(
@@ -113,23 +116,23 @@ kw::Report yaml_job(const std::filesystem::path &path) {
         job.output = resolve(doc["output"]);
         tables(job);
         assign(doc, "tone_block", job.tone_block);
-        if (auto node = doc["calibration"]) {
+        if (auto node = doc["model_params"]) {
             keys(node, {"source", "path", "block", "accumlen", "order"});
             auto source = node["source"].as<std::string>();
             if (source == "ecsv") {
-                job.calibration_file = resolve(node["path"]);
+                job.model_params_file = resolve(node["path"]);
             } else if (source != "header" || node["path"]) {
                 throw std::invalid_argument(
-                    "calibration source must be header or ecsv with a path");
+                    "model_params source must be header or ecsv with a path");
             }
-            assign(node, "block", job.calibration_block);
-            assign(node, "accumlen", job.calibration_accumlen);
+            assign(node, "block", job.model_params_block);
+            assign(node, "accumlen", job.model_params_accumlen);
             if (node["order"]) {
                 auto order = node["order"].as<std::string>();
                 if (order != "chan" && order != "channel_id" && order != "input") {
-                    throw std::invalid_argument("calibration order must be channel_id or input");
+                    throw std::invalid_argument("model_params order must be channel_id or input");
                 }
-                job.positional_calibration = order == "input";
+                job.positional_model_params = order == "input";
             }
         }
         if (auto node = doc["selection"]) {
@@ -149,13 +152,13 @@ kw::Report yaml_job(const std::filesystem::path &path) {
         return kw::run(job);
     }
     if (operation == "sweep" || operation == "fit") {
-        if (doc["calibration"] || doc["normalization"] ||
+        if (doc["model_params"] || doc["normalization"] ||
             (operation == "sweep" && doc["execution"]) || doc["tone_block"]) {
-            throw std::invalid_argument("calibration, normalization and execution settings do not "
+            throw std::invalid_argument("model_params, normalization and execution settings do not "
                                         "apply to sweep preparation");
         }
         kw::SweepJob job;
-        job.input = resolve(doc["input"]);
+        job.sweep.input = resolve(doc["input"]);
         if (doc["output"])
             job.output = resolve(doc["output"]);
         else if (operation != "fit")
@@ -164,20 +167,20 @@ kw::Report yaml_job(const std::filesystem::path &path) {
         if (auto node = doc["selection"]) {
             keys(node, {"channels", "blocks", "all_blocks", "rolling", "completed_through",
                         "accept_sweep_heuristic", "sweep_completion_fraction"});
-            assign(node, "channels", job.channels);
-            assign(node, "blocks", job.blocks);
-            assign(node, "all_blocks", job.all_blocks);
-            assign(node, "rolling", job.rolling);
-            assign(node, "accept_sweep_heuristic", job.accept_sweep_heuristic);
-            assign(node, "sweep_completion_fraction", job.sweep_completion_fraction);
-            assign(node, "completed_through", job.completed_through);
+            assign(node, "channels", job.sweep.channels);
+            assign(node, "blocks", job.sweep.blocks);
+            assign(node, "all_blocks", job.sweep.all_blocks);
+            assign(node, "rolling", job.sweep.rolling);
+            assign(node, "accept_sweep_heuristic", job.sweep.accept_sweep_heuristic);
+            assign(node, "sweep_completion_fraction", job.sweep.sweep_completion_fraction);
+            assign(node, "completed_through", job.sweep.completed_through);
         }
         if (auto node = doc["sweep"]) {
             keys(node, {"split_resets", "block_ranges", "grouping", "uncertainty", "probe_output"});
-            assign(node, "split_resets", job.indexing.split_resets);
-            assign(node, "uncertainty", job.uncertainty);
+            assign(node, "split_resets", job.sweep.indexing.split_resets);
+            assign(node, "uncertainty", job.sweep.uncertainty);
             if (node["grouping"]) {
-                job.grouping = grouping(node["grouping"].as<std::string>());
+                job.sweep.grouping = grouping(node["grouping"].as<std::string>());
             }
             if (node["probe_output"]) {
                 if (job.probe_output) {
@@ -187,14 +190,18 @@ kw::Report yaml_job(const std::filesystem::path &path) {
             }
             if (node["block_ranges"]) {
                 for (const auto &b : node["block_ranges"]) {
-                    job.explicit_blocks.push_back(range(b.as<std::vector<kr::Index>>()));
+                    job.sweep.explicit_blocks.push_back(range(b.as<std::vector<kr::Index>>()));
                 }
             }
         }
         if (operation == "sweep")
             return kw::run(job);
         kw::FitJob fit;
-        fit.sweep = std::move(job);
+        fit.sweep = std::move(job.sweep);
+        fit.output = std::move(job.output);
+        fit.block_output = std::move(job.block_output);
+        fit.chan_output = std::move(job.chan_output);
+        fit.probe_output = std::move(job.probe_output);
         if (doc["legacy_output"])
             fit.legacy_output = resolve(doc["legacy_output"]);
         if (doc["processed_output"])
@@ -242,7 +249,7 @@ int main(int argc, char **argv) {
     kw::SweepJob sweep;
     kw::FitJob fit;
     std::string fit_model{"gainlintrend"}, window{"lorentz"}, loss{"cauchy"};
-    std::string calibration{"header"}, order{"chan"}, group{"frequency"};
+    std::string model_params{"header"}, order{"chan"}, group{"frequency"};
     std::vector<kr::Index> samples;
     bool no_reset{false}, no_uncertainty{false};
     std::string jobfile, log_level{"info"};
@@ -256,20 +263,20 @@ int main(int argc, char **argv) {
         command->add_option("--probe-output", job.probe_output, "ECSV probe axis table");
     };
     auto *s =
-        app.add_subcommand("solve", "Solve timestream I/Q using header or exact ECSV calibration");
+        app.add_subcommand("solve", "Solve timestream I/Q using header or exact ECSV model parameters");
     s->add_option("input", solve.input)->required();
     table_options(s, solve);
     s->add_option("--tone-block", solve.tone_block,
                   "Explicit header tone block for multiblock headers");
     s->add_option("-o,--output", solve.output)->required();
-    s->add_option("--calibration", calibration, "header or an exact ECSV path");
-    s->add_option("--calibration-block", solve.calibration_block,
+    s->add_option("--model-params,--calibration", model_params, "header or an exact ECSV path");
+    s->add_option("--model-params-block,--calibration-block", solve.model_params_block,
                   "Required for a header containing several models");
-    s->add_option("--calibration-order", order,
+    s->add_option("--model-params-order,--calibration-order", order,
                   "chan (or legacy channel_id) or explicit positional order: input")
         ->check(CLI::IsMember({"chan", "channel_id", "input"}));
-    s->add_option("--calibration-accumlen", solve.calibration_accumlen,
-                  "Calibration I/Q accumulation length");
+    s->add_option("--model-params-accumlen,--calibration-accumlen", solve.model_params_accumlen,
+                  "ModelParamsTable I/Q accumulation length");
     s->add_option("--normalization", solve.normalization,
                   "Explicit I/Q divisor; bypasses accumulation-length inference");
     s->add_option("--channels", solve.channels, "Original zero-based channel IDs, in output order")
@@ -284,18 +291,18 @@ int main(int argc, char **argv) {
         ->check(CLI::PositiveNumber);
     auto *w = app.add_subcommand("sweep",
                                  "Prepare sweep means, uncertainties, frequencies and probe index");
-    w->add_option("input", sweep.input)->required();
+    w->add_option("input", sweep.sweep.input)->required();
     w->add_option("-o,--output", sweep.output)->required();
-    w->add_option("--channels", sweep.channels)->delimiter(',');
-    w->add_option("--blocks", sweep.blocks, "Explicit block IDs; default: latest completed block")
+    w->add_option("--channels", sweep.sweep.channels)->delimiter(',');
+    w->add_option("--blocks", sweep.sweep.blocks, "Explicit block IDs; default: latest completed block")
         ->delimiter(',');
-    w->add_flag("--all-blocks", sweep.all_blocks, "Reduce all acquired sweep blocks, including ongoing blocks");
-    w->add_flag("--rolling", sweep.rolling, "Leave the unconfirmed tail open; reduce the latest completed sweep");
-    w->add_option("--completed-through", sweep.completed_through,
+    w->add_flag("--all-blocks", sweep.sweep.all_blocks, "Reduce all acquired sweep blocks, including ongoing blocks");
+    w->add_flag("--rolling", sweep.sweep.rolling, "Leave the unconfirmed tail open; reduce the latest completed sweep");
+    w->add_option("--completed-through", sweep.sweep.completed_through,
                   "Exclusive block boundary confirmed by the acquisition caller");
-    w->add_flag("--accept-sweep-heuristic", sweep.accept_sweep_heuristic,
+    w->add_flag("--accept-sweep-heuristic", sweep.sweep.accept_sweep_heuristic,
                 "Allow inferred completion from received/expected sample coverage");
-    w->add_option("--sweep-completion-fraction", sweep.sweep_completion_fraction,
+    w->add_option("--sweep-completion-fraction", sweep.sweep.sweep_completion_fraction,
                   "Sweep completion estimate threshold (default 0.9)");
     w->add_option("--grouping", group)->check(CLI::IsMember({"frequency", "dwell"}));
     w->add_flag("--no-split-resets", no_reset,
@@ -305,11 +312,11 @@ int main(int argc, char **argv) {
     table_options(w, sweep);
     auto *f = app.add_subcommand("fit", "Reduce the latest completed sweep and write model ECSV");
     f->add_option("input", fit.sweep.input)->required();
-    f->add_option("-o,--output", fit.sweep.output,
+    f->add_option("-o,--output", fit.output,
                   "Typed fit ECSV (default: {file_stem}.ecsv in current directory)");
     f->add_option("--legacy-output", fit.legacy_output, "Optional legacy 14-column ECSV export");
     f->add_option("--processed-output", fit.processed_output, "Reduced sweep NetCDF");
-    table_options(f, fit.sweep);
+    table_options(f, fit);
     f->add_option("--channels", fit.sweep.channels)->delimiter(',');
     f->add_option("--blocks", fit.sweep.blocks,
                   "One explicit block ID; default: latest completed block")
@@ -361,18 +368,18 @@ int main(int argc, char **argv) {
         const auto start = std::chrono::steady_clock::now();
         kw::Report report;
         if (*s) {
-            if (calibration != "header") {
-                solve.calibration_file = calibration;
+            if (model_params != "header") {
+                solve.model_params_file = model_params;
             }
-            solve.positional_calibration = order == "input";
+            solve.positional_model_params = order == "input";
             if (!samples.empty()) {
                 solve.samples = range(samples);
             }
             report = kw::run(solve);
         } else if (*w) {
-            sweep.grouping = grouping(group);
-            sweep.indexing.split_resets = !no_reset;
-            sweep.uncertainty = !no_uncertainty;
+            sweep.sweep.grouping = grouping(group);
+            sweep.sweep.indexing.split_resets = !no_reset;
+            sweep.sweep.uncertainty = !no_uncertainty;
             report = kw::run(sweep);
         } else if (*f) {
             fit.fitting.model = model_kind(fit_model);

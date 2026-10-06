@@ -1,40 +1,40 @@
 #pragma once
 
 #include <filesystem>
-#include <kids/reduction/sweep.h>
-#include <kids/reduction/acquisition.h>
-#include <kids/reduction/timestream.h>
-#include <kids/reduction/fit.h>
+#include <kids/reduce/sweep.h>
+#include <kids/data/acquisition.h>
+#include <kids/reduce/timestream.h>
+#include <kids/reduce/fit.h>
 #include <map>
 #include <memory>
 
 namespace kids::io {
 
 struct AcquisitionInfo {
-    reduction::Index samples{};
-    std::vector<reduction::Index> channels; // original TolTEC tone columns
+    reduce::Index samples{};
+    std::vector<reduce::Index> channels; // original TolTEC tone columns
     int obs_type{};                         // TolTEC: 0/1 timestream, 2/3/4 sweep
     double lo_center_hz{};
     std::optional<double> accumlen;
     std::optional<double> sample_frequency_hz;
-    std::optional<reduction::Index> sweep_steps, samples_per_step;
+    std::optional<reduce::Index> sweep_steps, samples_per_step;
     std::string source;
     std::string time_variable;
     std::size_t time_fields{};
     std::string acquisition_dimension;
     bool acquisition_unlimited{false};
-    reduction::Index tone_header_slots{}; // capacity, never an acquired-block count
+    reduce::Index tone_header_slots{}; // capacity, never an acquired-block count
     std::map<std::string, double> metadata;
     std::vector<std::string> missing_tone_fields;
 };
 struct SampleChunk {
-    reduction::Matrix i, q, time;
+    reduce::Matrix i, q, time;
 };
 struct AcquisitionOptions {
-    reduction::IndexOptions indexing;
-    std::vector<reduction::SampleRange> explicit_blocks;
-    std::optional<reduction::Index> tone_block;
-    reduction::CompletionEvidence completion;
+    reduce::IndexOptions indexing;
+    std::vector<reduce::SampleRange> explicit_blocks;
+    std::optional<reduce::Index> tone_block;
+    reduce::CompletionEvidence completion;
     // Status-only callers need no tone/model payloads, even when the observed
     // blocks exceed legacy header capacity. tone_block requires channel axes.
     bool include_channel_axis{true};
@@ -54,29 +54,29 @@ class ToltecReader {
     void refresh();
     // Preferred workflow boundary: detect once, then derive coverage, completion
     // and packet diagnostics from exactly those block/probe tables. Reads no I/Q.
-    [[nodiscard]] reduction::IndexedAcquisition
+    [[nodiscard]] reduce::IndexedAcquisition
     inspect(const AcquisitionOptions &options = {}) const;
-    [[nodiscard]] SampleChunk read(reduction::SampleRange range,
-                                   std::span<const reduction::Index> channels = {}) const;
+    [[nodiscard]] SampleChunk read(reduce::SampleRange range,
+                                   std::span<const reduce::Index> channels = {}) const;
     [[nodiscard]] std::vector<double> lo_hz() const;
     [[nodiscard]] std::optional<std::vector<std::uint32_t>> packet_counts() const;
-    [[nodiscard]] reduction::Matrix tone_hz() const;
+    [[nodiscard]] reduce::Matrix tone_hz() const;
     // Acquired samples only; no tone/model header slots are read or counted.
-    [[nodiscard]] reduction::AcquisitionIndex
-    sample_index(reduction::IndexOptions options = {},
-                 std::span<const reduction::SampleRange> explicit_blocks = {}) const;
+    [[nodiscard]] reduce::BlockIndex
+    sample_index(reduce::IndexOptions options = {},
+                 std::span<const reduce::SampleRange> explicit_blocks = {}) const;
     // Full acquisition tables, before numerical selection/grouping. Indexing
     // runs once; the reducer and all table products reuse this same result.
-    [[nodiscard]] reduction::AcquisitionIndex
-    index(reduction::IndexOptions options = {},
-          std::span<const reduction::SampleRange> explicit_blocks = {},
+    [[nodiscard]] reduce::BlockIndex
+    index(reduce::IndexOptions options = {},
+          std::span<const reduce::SampleRange> explicit_blocks = {},
           std::optional<Eigen::Index> tone_block = std::nullopt) const;
-    [[nodiscard]] reduction::AcquisitionStatus
-    status(const reduction::AcquisitionIndex &index,
-           reduction::CompletionEvidence evidence = {}) const;
+    [[nodiscard]] reduce::AcquisitionStatus
+    status(const reduce::BlockIndex &index,
+           reduce::CompletionEvidence evidence = {}) const;
     // Multiple model blocks require an explicit choice. Model f_in is retained.
-    [[nodiscard]] reduction::Calibration
-    header_calibration(std::optional<Eigen::Index> block = std::nullopt) const;
+    [[nodiscard]] reduce::ModelParamsTable
+    model_params_table(std::optional<Eigen::Index> block = std::nullopt) const;
 
   private:
     struct Impl;
@@ -86,9 +86,9 @@ class ToltecReader {
 // Scalar numeric ECSV profile. Names and declared frequency units are honored.
 // chan is canonical; channel_id is accepted for earlier fit reports.
 // Passing positional_channels is the opt-in migration path for v2 fit reports.
-[[nodiscard]] reduction::Calibration
-read_calibration_ecsv(const std::filesystem::path &path,
-                      std::span<const reduction::Index> positional_channels = {});
+[[nodiscard]] reduce::ModelParamsTable
+read_model_params_ecsv(const std::filesystem::path &path,
+                      std::span<const reduce::Index> positional_channels = {});
 
 // Products are written to a sibling temporary file, then published without
 // replacing any existing destination. Unfinished products are removed on
@@ -96,12 +96,12 @@ read_calibration_ecsv(const std::filesystem::path &path,
 class TimeStreamWriter {
   public:
     TimeStreamWriter(const std::filesystem::path &path, const AcquisitionInfo &input,
-                     const reduction::PreparedCalibration &calibration,
-                     reduction::SampleRange range, double normalization,
-                     const reduction::AcquisitionIndex *axes = nullptr);
+                     const reduce::TimeStreamSolver &model_params,
+                     reduce::SampleRange range, double normalization,
+                     const reduce::BlockIndex *axes = nullptr);
     ~TimeStreamWriter();
-    void append(reduction::Index start, const reduction::SolvedTimeStream &solved,
-                reduction::Samples time);
+    void append(reduce::Index start, const reduce::TimeStreamSolverResult &solved,
+                reduce::Samples time);
     void finish();
 
   private:
@@ -109,15 +109,15 @@ class TimeStreamWriter {
     std::unique_ptr<Impl> impl_;
 };
 void write_sweep(const std::filesystem::path &path, const AcquisitionInfo &input,
-                 const reduction::ReducedSweep &sweep,
-                 const reduction::AcquisitionStatus *status = nullptr);
+                 const reduce::ReducedSweep &sweep,
+                 const reduce::AcquisitionStatus *status = nullptr);
 void write_fit_ecsv(const std::filesystem::path &path, const AcquisitionInfo &input,
-                    const reduction::FittedSweep &fit, const reduction::FitOptions &options,
-                    const reduction::AcquisitionStatus &status, bool acquisition_format = false);
+                    const reduce::SweepFitResult &fit, const reduce::FitOptions &options,
+                    const reduce::AcquisitionStatus &status, bool acquisition_format = false);
 [[nodiscard]] std::string status_yaml(const AcquisitionInfo &input,
-                                       const reduction::AcquisitionStatus &status);
+                                       const reduce::AcquisitionStatus &status);
 enum class AxisTable { block, chan, probe };
 void write_axis_ecsv(const std::filesystem::path &path, const AcquisitionInfo &input,
-                     const reduction::AcquisitionIndex &index, AxisTable table);
+                     const reduce::BlockIndex &index, AxisTable table);
 
 } // namespace kids::io

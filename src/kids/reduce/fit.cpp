@@ -1,13 +1,13 @@
 #include <algorithm>
 #include <chrono>
 #include <complex>
-#include <kids/reduction/fit.h>
+#include <kids/reduce/fit.h>
 #include <limits>
 #include <tula/algorithm/ei_numdiff.h>
 #include <tula/algorithm/ei_stats.h>
 #include <tula/ceres/fit.h>
 
-namespace kids::reduction {
+namespace kids::reduce {
 namespace {
 namespace cu = tula::ceres_utils;
 constexpr double nan = std::numeric_limits<double>::quiet_NaN();
@@ -18,15 +18,16 @@ template <class Range> bool finite(const Range &p) {
     return std::all_of(p.begin(), p.end(), [](double v) { return std::isfinite(v); });
 }
 struct D21 : ModelBase<D21> {
+    enum Parameter { fp, Qr, fr, normI, normQ, slopeI, slopeQ };
     static constexpr std::array<std::string_view, 7> parameter_names{
         "fp", "Qr", "fr", "normI_d21", "normQ_d21", "slopeI", "slopeQ"};
     template <class T> static std::array<T, 2> response(double f, const T *p) {
-        const auto x = (f - p[2]) / p[2];
-        const auto den_i = 2. * p[1] * x;
+        const auto x = (f - p[fr]) / p[fr];
+        const auto den_i = 2. * p[Qr] * x;
         const auto den2 = 1. + den_i * den_i;
         const auto re = 1. / den2, im = -den_i / den2;
         const auto re2 = re * re - im * im, im2 = 2. * re * im;
-        return {p[3] * re2 - p[4] * im2 + p[5], p[3] * im2 + p[4] * re2 + p[6]};
+        return {p[normI] * re2 - p[normQ] * im2 + p[slopeI], p[normI] * im2 + p[normQ] * re2 + p[slopeQ]};
     }
 };
 template <class Model> struct Residuals {
@@ -128,48 +129,48 @@ ChannelFit fit(std::vector<Point> points, double input, const FitOptions &o, Ind
     window(deriv, input, o);
     std::array<double, 7> seed{input, o.window_qr, input, 1., 0., 0., 0.};
     std::array<cu::Parameter, 7> seed_settings{};
-    seed_settings[0] = cu::Parameter::getfixed(input);
+    seed_settings[D21::fp] = cu::Parameter::getfixed(input);
     const auto seed_summary = optimize<D21>(deriv, seed, seed_settings, o);
     d.total_iterations = seed_summary.iterations.size();
-    d.seed_qr = seed[1];
-    d.seed_fr = seed[2];
+    d.seed_qr = seed[D21::Qr];
+    d.seed_fr = seed[D21::fr];
     if (seed_summary.termination_type != ceres::CONVERGENCE)
         d.flags |= seed_not_converged;
     const double limit = (5e8 / o.window_qr * o.large_offset_widths) * input / 5e8;
-    if (seed[2] < fmin || seed[2] > fmax)
+    if (seed[D21::fr] < fmin || seed[D21::fr] > fmax)
         d.flags |= seed_out_of_range;
-    if (std::abs(seed[2] - input) > limit)
+    if (std::abs(seed[D21::fr] - input) > limit)
         d.flags |= seed_large_offset;
-    if (seed[1] < o.qr_min || seed[1] > o.qr_max)
+    if (seed[D21::Qr] < o.qr_min || seed[D21::Qr] > o.qr_max)
         d.flags |= seed_qr_out_of_range;
     if (!finite(seed)) {
         d.flags |= fit_unusable;
         return result;
     }
     std::array<double, count> p{};
-    p[0] = input;
-    p[1] = o.window_qr;
-    p[2] = 5e4;
-    p[3] = input;
-    p[5] = 1.;
+    p[Model::fp] = input;
+    p[Model::Qr] = o.window_qr;
+    p[Model::Qc] = 5e4;
+    p[Model::fr] = input;
+    p[Model::normI] = 1.;
     window(points, input, o);
     if (!(d.flags & seed_out_of_range)) {
-        p[1] = seed[1];
-        p[3] = seed[2];
-        p[5] = -seed[4] * seed[2] / 2. / seed[1] / seed[1];
-        p[6] = +seed[3] * seed[2] / 2. / seed[1] / seed[1];
-        p[7] = seed[5];
-        p[8] = seed[6];
+        p[Model::Qr] = seed[D21::Qr];
+        p[Model::fr] = seed[D21::fr];
+        p[Model::normI] = -seed[D21::normQ] * seed[D21::fr] / 2. / seed[D21::Qr] / seed[D21::Qr];
+        p[Model::normQ] = +seed[D21::normI] * seed[D21::fr] / 2. / seed[D21::Qr] / seed[D21::Qr];
+        p[Model::slopeI] = seed[D21::slopeI];
+        p[Model::slopeQ] = seed[D21::slopeQ];
         if (!(d.flags & seed_large_offset)) {
-            d.window_center = seed[2];
-            window(points, seed[2], o);
+            d.window_center = seed[D21::fr];
+            window(points, seed[D21::fr], o);
         }
     }
     std::array<cu::Parameter, count> settings{};
-    settings[0] = cu::Parameter::getfixed(input);
-    settings[1] = cu::Parameter::getfixed(p[1]);
-    settings[2] = cu::Parameter::getfixed(1.);
-    settings[4] = cu::Parameter::getfixed(0.);
+    settings[Model::fp] = cu::Parameter::getfixed(input);
+    settings[Model::Qr] = cu::Parameter::getfixed(p[Model::Qr]);
+    settings[Model::Qc] = cu::Parameter::getfixed(1.);
+    settings[Model::A] = cu::Parameter::getfixed(0.);
     // Uncertainty weighting is opt-in, never inferred from available std columns.
     // Apply it only to S21, as derivative errors are correlated.
     if (o.use_uncertainty)
@@ -188,11 +189,11 @@ ChannelFit fit(std::vector<Point> points, double input, const FitOptions &o, Ind
         d.flags |= fit_unusable;
         return result;
     }
-    settings[1] = {};
+    settings[Model::Qr] = {};
     // Static defaults were reapplied by v1 at EACH fit call. Preserve these
     // gain resets rather than silently warm-starting all values.
-    settings[5].value = 1.;
-    settings[6].value = 0.;
+    settings[Model::normI].value = 1.;
+    settings[Model::normQ].value = 0.;
     const auto second = optimize<Model>(points, p, settings, o);
     d.total_iterations += second.iterations.size();
     // V1 selected the first summary when worse by >10%, but kept the second
@@ -214,13 +215,13 @@ ChannelFit fit(std::vector<Point> points, double input, const FitOptions &o, Ind
         d.flags |= fit_unusable;
         return result;
     }
-    if (p[3] < fmin || p[3] > fmax)
+    if (p[Model::fr] < fmin || p[Model::fr] > fmax)
         d.flags |= fit_out_of_range;
-    if (std::abs(p[3] - input) > limit)
+    if (std::abs(p[Model::fr] - input) > limit)
         d.flags |= fit_large_offset;
-    if (p[1] < o.qr_min || p[1] > o.qr_max)
+    if (p[Model::Qr] < o.qr_min || p[Model::Qr] > o.qr_max)
         d.flags |= fit_qr_out_of_range;
-    if (std::hypot(p[5], p[6]) < o.min_gain)
+    if (std::hypot(p[Model::normI], p[Model::normQ]) < o.min_gain)
         d.flags |= fit_low_gain;
     result.parameters.assign(p.begin(), p.end());
     double sum = 0;
@@ -230,7 +231,7 @@ ChannelFit fit(std::vector<Point> points, double input, const FitOptions &o, Ind
     }
     d.rms = std::sqrt(sum / (2 * points.size()));
     if (!(d.flags & (fit_out_of_range | fit_large_offset)))
-        result.f_out = p[3];
+        result.f_out = p[Model::fr];
     return result;
 }
 } // namespace
@@ -288,4 +289,4 @@ ChannelFit fit_channel(std::span<const double> frequency, std::span<const double
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     return result;
 }
-} // namespace kids::reduction
+} // namespace kids::reduce

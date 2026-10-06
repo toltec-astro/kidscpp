@@ -1,10 +1,10 @@
 #include <complex>
 #include <fstream>
 #include <gtest/gtest.h>
-#include <kids/reduction/fit.h>
+#include <kids/reduce/fit.h>
 #include <numbers>
 
-namespace kr = kids::reduction;
+namespace kr = kids::reduce;
 namespace {
 constexpr double fp = 500e6, fr = fp + 4321, qr = 13500;
 struct Sweep {
