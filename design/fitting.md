@@ -17,7 +17,7 @@ must use the local checkouts with `+fitting`; release pins are not advanced here
 | Equations | `model/gainlintrend.h`, `kids::reduce` | Scalar-templated CRTP equations, independent of Ceres and runners |
 | Channel | `fit_channel`, `kids::fitting` | D21 initialization, two S21 fits, flags, diagnostics |
 | Sweep | `reduce::SweepFitter`, `kids::workflow` target | Eigen columns, channel identity, GrPPI execution |
-| File | `workflow::run(FitJob)`, `kidscpp fit` | Input selection, reduction, NetCDF/ECSV, logging, publication |
+| File | `workflow::run(FitConfig)`, `kidscpp fit` | Input selection, reduction, NetCDF/ECSV, logging, publication |
 
 The public fitting interface uses spans and ordinary value types; it does not
 expose Ceres. The numerical implementation uses Tula's `ceres_utils` helper,
@@ -80,7 +80,7 @@ changing generic table/NetCDF transport.
 
 Unversioned old ECSV and raw headers without a descriptor use the documented v1
 gainlintrend compatibility profile. A versioned ECSV without `model_schema` is
-an error. `--legacy-output` is limited to gainlintrend in its legacy column order;
+an error. `--legacy_output` is limited to gainlintrend in its legacy column order;
 it cannot silently strip another model's identity.
 
 Tlaloc projects `f_out f_in flag` followed by the descriptor's parameters.
@@ -103,7 +103,7 @@ inside one file would require a future acquisition-format revision.
 
 ## FIT-02 — Inputs and channel identity
 
-Fit one selected, frequency-grouped sweep block. Default selection is the last
+Fit one selected sweep block in its identified probe order. Default selection is the last
 completed block under the post-sweep subprocess contract. `--rolling` and
 completion evidence retain the existing acquisition semantics. Header model
 slots are historical calibrations, not initial results of the current sweep.
@@ -126,7 +126,8 @@ minimum gain 1; large-offset threshold six window widths; Cauchy scale 2;
 are **post-fit flags**, not optimization bounds. Parameters and residuals remain
 in physical Hz and input IQ units. `iq_scale` is diagnostic only.
 
-1. Median-smooth I and Q separately with five received points. Repeat the first
+1. Work in a private frequency-sorted buffer, keeping I/Q and uncertainty paired.
+   For distinct frequencies, median-smooth I and Q separately with five received points. Repeat the first
    and last valid smoothed value over the two endpoints on each side. Apply
    Tula's NumPy-style gradient on actual frequencies: central differences for
    uniform spacing, three-point unequal-spacing coefficients otherwise, and
@@ -167,10 +168,29 @@ Consequently `converged` and `termination` can disagree in that flagged case.
 
 No log-Qr coordinates, IQ rescaling, hard Qr/fr bounds, multiple starts or
 pointwise robust losses are introduced. Non-default loss/uncertainty switches
-are explicit experiments, not v1 parity claims. `--use-uncertainty` divides S21
+are explicit experiments, not v1 parity claims. `--use_uncertainty` divides S21
 residuals by `std/sqrt(received count)` in addition to the window; it does not
 pretend differentiated samples have independent errors. The optional v1
 Savitzky–Golay and configurable smoothing paths are not exposed this round.
+
+### Ordered probe axes
+
+BlockIdentify fixes the probe axis. SweepReduce always returns per-probe means
+and population standard deviations; it never combines revisited frequencies.
+The fitter accepts any probe ordering. After the existing invalid-pair filtering,
+it stable-sorts an owned buffer of paired frequency/I/Q/uncertainty values. It
+never mutates the block index, raw arrays, reduced arrays or tone-row order.
+Distinct-frequency sweeps retain the existing v1 D21/S21 calculations.
+
+Repeated frequencies remain separate measurements in both S21 passes, with
+individual uncertainties when weighting is enabled. For D21 initialization only,
+a temporary distinct-frequency buffer uses the arithmetic mean of reduced I/Q
+across equal-frequency dwells (equal dwell weight, not raw-sample or inverse-
+variance weight). This prevents zero frequency differences in the derivative.
+The five-point median/gradient requires at least five distinct usable frequencies;
+fewer yield `fit_insufficient_data | fit_unusable`, NaN parameters and `f_out=f_in`,
+while retaining the tone row. Diagnostics count all accepted S21 measurements,
+including repeats. Fitter weighting remains the separate `use_uncertainty` option.
 
 ## FIT-04 — Flags and diagnostics
 
@@ -203,7 +223,7 @@ shapes, duplicate frequencies or unknown configuration keys fail the job.
 
 The standard product is **`{file_stem}.ecsv`**. `kidscpp fit input.nc` writes
 `input.ecsv` in the invocation directory. `-o PATH` sets an exact destination;
-the low-level library derives the same default if `FitJob.sweep.output` is empty.
+the low-level library derives the same default if `FitConfig.sweep.output` is empty.
 No directory glob or hidden calibration discovery occurs.
 
 The primary report is typed `kids.fit/1` ECSV, with schema-described model/frequency
@@ -211,7 +231,7 @@ float64 columns, int64 `chan`/`flag`/count/status columns and floating diagnosti
 Frequencies carry Hz units. Metadata includes observation/subobservation/scan,
 ROACH/accumulation length when present, source, selected block, acquisition
 status, model descriptor, algorithm `v1` and explicit fit options. Float output has
-round-trip precision. `--legacy-output PATH` optionally writes the old 14-column
+round-trip precision. `--legacy_output PATH` optionally writes the old 14-column
 all-float ECSV; it is not the default or required by updated Tlaloc.
 
 Optional processed NetCDF and block/probe/chan tables publish before the primary
@@ -240,12 +260,12 @@ See Tlaloc's `docs/kids-model-ecsv.md` for configuration and tests.
 ```sh
 kidscpp fit observation_tune.nc
 kidscpp fit observation_tune.nc -o results/observation_tune.ecsv \
-  --processed-output results/sweep.nc --probe-output results/probes.ecsv
-kidscpp solve timestream.nc -o solved.nc --model-params results/observation_tune.ecsv
+  --processed_output results/sweep.nc --probe_output results/probes.ecsv
+kidscpp solve timestream.nc -o solved.nc --model_params results/observation_tune.ecsv
 ```
 
 ```yaml
-schema: kids.job/1
+schema: kids.reduce/1
 operation: fit
 input: observation_tune.nc
 output: results/observation_tune.ecsv

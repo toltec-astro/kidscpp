@@ -1,6 +1,6 @@
 #include <algorithm>
 #include <cmath>
-#include <kids/data/acquisition.h>
+#include <kids/data/block_data.h>
 #include <limits>
 #include <map>
 #include <numeric>
@@ -317,6 +317,61 @@ void validate_index(const BlockIndex &index) {
   }
   if (sample != index.samples.end || probe != index.probe_axis.size()) {
     throw Error(ErrorCode::selection, "blocks do not cover the acquisition");
+  }
+}
+
+} // namespace kids::reduce
+
+namespace kids::reduce {
+std::vector<Index> select_blocks(const BlockIndex &index,
+                                 std::span<const Index> blocks) {
+  validate_index(index);
+  std::vector<Index> result(blocks.begin(), blocks.end());
+  if (result.empty()) {
+    result.resize(index.block_table.size());
+    std::iota(result.begin(), result.end(), Index{0});
+  }
+  Index previous = -1;
+  for (auto block : result) {
+    if (block <= previous || block >= index.block_table.size())
+      throw Error(ErrorCode::selection,
+                  "blocks must be unique, present and in acquisition order");
+    previous = block;
+  }
+  return result;
+}
+SampleRange block_sample_range(const BlockIndex &index,
+                               std::span<const Index> blocks) {
+  const auto selected = select_blocks(index, blocks);
+  if (selected.empty())
+    return index.samples;
+  return {index.block_table[selected.front()].samples.begin,
+          index.block_table[selected.back()].samples.end};
+}
+void validate_block_data(BlockView data) {
+  const auto selected = select_blocks(data.index, data.blocks);
+  const auto range = block_sample_range(data.index, selected);
+  if (data.samples.begin < range.begin || data.samples.end > range.end ||
+      data.samples.end < data.samples.begin ||
+      data.i.rows() != data.samples.size() ||
+      data.i.cols() != static_cast<Index>(data.channels.size()) ||
+      data.q.rows() != data.i.rows() || data.q.cols() != data.i.cols() ||
+      (data.time && data.time->size() && data.time->rows() != data.i.rows()))
+    throw Error(ErrorCode::shape,
+                "block samples, channels and I/Q shapes disagree");
+  (void)select_channels(data.channels);
+  if (!selected.empty() && data.channels.empty())
+    throw Error(ErrorCode::shape,
+                "block data requires explicit channel identities");
+  for (auto b : selected) {
+    const auto block = data.index.block_table[b];
+    const auto &axis = data.index.chan_axis;
+    if (block.chan_end == block.chan_start)
+      throw Error(ErrorCode::shape,
+                  "block data requires an identified channel axis");
+    std::span<const Index> channels(axis.chan.data() + block.chan_start,
+                                    block.chan_end - block.chan_start);
+    (void)select_channels(channels, data.channels);
   }
 }
 

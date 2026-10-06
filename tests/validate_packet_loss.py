@@ -55,7 +55,7 @@ def main():
                     values = np.compress(keep, values, axis=var.dimensions.index(time_dim))
                 target[...] = values
 
-    status = yaml.safe_load(run("status", copied, "--accept-sweep-heuristic"))
+    status = yaml.safe_load(run("status", copied, "--accept_sweep_heuristic"))
     assert status["last_complete_block"] == 1
     assert status["blocks"][1]["completion_source"] == "sample_coverage_heuristic"
     assert status["packet_check"]["missing_packet_ids"] == int(np.sum(~keep))
@@ -64,15 +64,17 @@ def main():
         assert block["sweep_coverage"]["likely_complete"]
         assert not block["expected_samples_present"]
     reduced = args.output / "reduced.nc"
-    run("sweep", copied, "-o", reduced, "--rolling", "--accept-sweep-heuristic")
+    run("sweep", copied, "-o", reduced, "--rolling", "--accept_sweep_heuristic")
     with netCDF4.Dataset(copied) as source, netCDF4.Dataset(reduced) as result:
         block = status["blocks"][1]
         selected = slice(block["sample_start"], block["sample_end"])
         lo = np.asarray(source["Data.Toltec.LoFreq"][selected])
-        frequencies = np.unique(lo)
+        bounds = np.r_[0, np.flatnonzero(np.diff(lo) != 0) + 1, len(lo)]
+        spans = list(zip(bounds[:-1], bounds[1:]))
+        frequencies = lo[bounds[:-1]]
         for name in ("i", "q"):
             values = np.asarray(source[f"Data.Toltec.{name.upper()}s"][selected], dtype=float)
-            expected = np.array([values[lo == freq].mean(axis=0) for freq in frequencies])
+            expected = np.array([values[a:b].mean(axis=0) for a, b in spans])
             np.testing.assert_allclose(result[name][:], expected, rtol=1e-14, atol=1e-12)
         tones = np.asarray(source["Header.Toltec.ToneFreq"][1])
         np.testing.assert_array_equal(result["frequency_hz"][:], frequencies[:, None] + tones)

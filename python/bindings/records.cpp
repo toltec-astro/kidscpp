@@ -142,6 +142,7 @@ void bind_records(nb::module_ &m) {
   cBlockIndex.def_ro("block_table", &kr::BlockIndex::block_table);
   cBlockIndex.def_ro("probe_axis", &kr::BlockIndex::probe_axis);
   cBlockIndex.def_ro("chan_axis", &kr::BlockIndex::chan_axis);
+  cBlockIndex.def_ro("status", &kr::BlockIndex::status);
   nb::enum_<kr::CompletionSource>(m, "CompletionSource")
       .value("unconfirmed", kr::CompletionSource::unconfirmed)
       .value("next_block", kr::CompletionSource::next_block)
@@ -152,9 +153,6 @@ void bind_records(nb::module_ &m) {
       .value("missing", kr::PacketGapKind::missing)
       .value("duplicate", kr::PacketGapKind::duplicate)
       .value("backward", kr::PacketGapKind::backward);
-  nb::enum_<kr::SweepGrouping>(m, "SweepGrouping")
-      .value("frequency", kr::SweepGrouping::frequency)
-      .value("dwell", kr::SweepGrouping::dwell);
   auto cSweepCoverage = nb::class_<kr::SweepCoverage>(m, "SweepCoverage");
   cSweepCoverage.def_ro("expected_samples",
                         &kr::SweepCoverage::expected_samples);
@@ -205,32 +203,79 @@ void bind_records(nb::module_ &m) {
                             &kr::AcquisitionStatus::completed_sample_end);
   cAcquisitionStatus.def_ro("packet_check",
                             &kr::AcquisitionStatus::packet_check);
-  auto cIndexedAcquisition =
-      nb::class_<kr::IndexedAcquisition>(m, "IndexedAcquisition");
-  cIndexedAcquisition.def_ro("index", &kr::IndexedAcquisition::index);
-  cIndexedAcquisition.def_ro("status", &kr::IndexedAcquisition::status);
   auto cSweepBin = nb::class_<kr::SweepBin>(m, "SweepBin");
   cSweepBin.def_ro("block", &kr::SweepBin::block);
   cSweepBin.def_ro("lo_hz", &kr::SweepBin::lo_hz);
   cSweepBin.def_ro("spans", &kr::SweepBin::spans);
   cSweepBin.def_ro("probes", &kr::SweepBin::probes);
-  nb::class_<kr::SweepReduceConfig>(m, "SweepReduceConfig")
-      .def(nb::init<std::vector<kr::Index>, std::vector<kr::Index>,
-                    kr::SweepGrouping, bool>(),
-           "channels"_a = std::vector<kr::Index>{},
-           "blocks"_a = std::vector<kr::Index>{},
-           "grouping"_a = kr::SweepGrouping::frequency, "uncertainty"_a = true)
-      .def_ro("channels", &kr::SweepReduceConfig::channels)
-      .def_ro("blocks", &kr::SweepReduceConfig::blocks)
-      .def_ro("grouping", &kr::SweepReduceConfig::grouping)
-      .def_ro("uncertainty", &kr::SweepReduceConfig::uncertainty);
+  auto cBlockData = nb::class_<kr::BlockData>(m, "BlockData");
+  cBlockData.def(nb::new_([](kr::BlockIndex index, MatrixInput i, MatrixInput q,
+                            std::vector<kr::Index> channels,
+                            const std::vector<kr::Index> &blocks,
+                            std::optional<kr::SampleRange> samples,
+                            std::optional<MatrixInput> time) {
+    const auto selected = kr::select_blocks(index, blocks);
+    const auto range = samples.value_or(kr::block_sample_range(index, selected));
+    kr::BlockData data{std::move(index), selected, std::move(channels), range,
+                       kr::Matrix(as_matrix(i)), kr::Matrix(as_matrix(q)),
+                       time ? kr::Matrix(as_matrix(*time)) : kr::Matrix{}};
+    kr::validate_block_data(data);
+    return data;
+  }), "index"_a, "i"_a.noconvert(), "q"_a.noconvert(), "channels"_a,
+      "blocks"_a = std::vector<kr::Index>{}, "samples"_a = nb::none(),
+      "time"_a.noconvert() = nb::none());
+  cBlockData.def_ro("index", &kr::BlockData::index);
+  cBlockData.def_ro("blocks", &kr::BlockData::blocks);
+  cBlockData.def_ro("channels", &kr::BlockData::channels);
+  cBlockData.def_ro("samples", &kr::BlockData::samples);
+  array_property(cBlockData, "i", &kr::BlockData::i);
+  array_property(cBlockData, "q", &kr::BlockData::q);
+  array_property(cBlockData, "time", &kr::BlockData::time);
+  auto cBlockView = nb::class_<PythonBlockView>(m, "BlockView",
+      "Identified block data borrowing float64 C-contiguous buffers. Keeps their "
+      "owners alive; do not resize buffers while the view exists or mutate them "
+      "during reduction.");
+  cBlockView.def(nb::new_([](kr::BlockIndex index, MatrixInput i, MatrixInput q,
+                            std::vector<kr::Index> channels,
+                            const std::vector<kr::Index> &blocks,
+                            std::optional<kr::SampleRange> samples,
+                            std::optional<MatrixInput> time) {
+    auto selected = kr::select_blocks(index, blocks);
+    const auto range = samples.value_or(kr::block_sample_range(index, selected));
+    PythonBlockView data{std::move(index), std::move(selected), std::move(channels),
+                         range, std::move(i), std::move(q), std::move(time)};
+    kr::validate_block_data(data.view());
+    return data;
+  }), "index"_a, "i"_a.noconvert(), "q"_a.noconvert(), "channels"_a,
+      "blocks"_a = std::vector<kr::Index>{}, "samples"_a = nb::none(),
+      "time"_a.noconvert() = nb::none());
+  cBlockView.def_ro("index", &PythonBlockView::index);
+  cBlockView.def_ro("blocks", &PythonBlockView::blocks);
+  cBlockView.def_ro("channels", &PythonBlockView::channels);
+  cBlockView.def_ro("samples", &PythonBlockView::samples);
+  // Export fresh read-only views, retaining this wrapper and hence the original
+  // owners. Returning an incoming ndarray directly could expose its write flag.
+  auto buffer = [](nb::handle self, const MatrixInput &array) {
+    static const double empty{};
+    return MatrixInput(array.size() ? array.data() : &empty,
+                       {array.shape(0), array.shape(1)}, self);
+  };
+  cBlockView.def_prop_ro("i", [buffer](nb::handle self) {
+    return buffer(self, nb::cast<const PythonBlockView &>(self).i);
+  });
+  cBlockView.def_prop_ro("q", [buffer](nb::handle self) {
+    return buffer(self, nb::cast<const PythonBlockView &>(self).q);
+  });
+  cBlockView.def_prop_ro("time", [buffer](nb::handle self) -> nb::object {
+    const auto &time = nb::cast<const PythonBlockView &>(self).time;
+    return time ? nb::cast(buffer(self, *time)) : nb::none();
+  });
   auto cReducedSweep = nb::class_<kr::ReducedSweep>(m, "ReducedSweep");
   cReducedSweep.def_ro("index", &kr::ReducedSweep::index);
   cReducedSweep.def_ro("channels", &kr::ReducedSweep::channels);
   cReducedSweep.def_ro("input_channels", &kr::ReducedSweep::input_channels);
   cReducedSweep.def_ro("columns", &kr::ReducedSweep::columns);
   cReducedSweep.def_ro("bins", &kr::ReducedSweep::bins);
-  cReducedSweep.def_ro("grouping", &kr::ReducedSweep::grouping);
   cReducedSweep.def_ro("acquired", &kr::ReducedSweep::acquired);
   array_property(cReducedSweep, "i", &kr::ReducedSweep::i);
   array_property(cReducedSweep, "q", &kr::ReducedSweep::q);

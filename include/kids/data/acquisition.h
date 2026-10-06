@@ -5,12 +5,7 @@
 
 namespace kids::reduce {
 
-struct BlockIndex {
-  SampleRange samples;
-  BlockIndexTable block_table;
-  ProbeAxisTable probe_axis;
-  ChanAxisTable chan_axis;
-};
+struct BlockIndex;
 struct IndexOptions {
   bool split_resets{true};
   Index sample_origin{0};
@@ -83,12 +78,15 @@ struct AcquisitionStatus {
       packet_check; // absent if packet counters are unavailable
 };
 
-// Tables and their diagnostics from one observed acquisition snapshot.
-// Downstream selection, reduction and serialization reuse these rather than
-// redetecting blocks.
-struct IndexedAcquisition {
-  BlockIndex index;
+// Identified acquisition tables and their completion/coverage state. No I/Q.
+struct BlockIndex {
+  SampleRange samples;
+  BlockIndexTable block_table;
+  ProbeAxisTable probe_axis;
+  ChanAxisTable chan_axis;
   AcquisitionStatus status;
+  // Process-local acquisition generation; never serialized as scientific data.
+  std::uint64_t source_token{};
 };
 
 // Any number/type of blocks. A successor closes its predecessor; an unconfirmed

@@ -25,7 +25,7 @@ def main():
         # The historical fixture's model_params is known to use 2**19; pass
         # this explicitly. There is no historical default in the native core.
         subprocess.run([str(exe), "solve", str(timestream), "-o", str(temp / "time.nc"),
-                        "--model-params-accumlen", "524288", "--chunk-samples", "1024"], check=True)
+                        "--model_params_accumlen", "524288", "--chunk_samples", "1024"], check=True)
         with netCDF4.Dataset(timestream) as raw, netCDF4.Dataset(temp / "time.nc") as out:
             names = [bytes(row).split(b"\0")[0].decode().strip()
                      for row in raw["Header.Toltec.ModelParamsHeader"][:]]
@@ -42,7 +42,7 @@ def main():
             assert np.all(out["flags"][:] == 0)
             report["timestream"] = {"values": int(x.size + r.size),
                                    "max_abs_error": float(max(np.max(abs(x-inverse.imag)), np.max(abs(r-inverse.real))))}
-        subprocess.run([str(exe), "sweep", str(sweep), "--all-blocks", "-o", str(temp / "sweep.nc")], check=True)
+        subprocess.run([str(exe), "sweep", str(sweep), "--all_blocks", "-o", str(temp / "sweep.nc")], check=True)
         with netCDF4.Dataset(sweep) as raw, netCDF4.Dataset(temp / "sweep.nc") as out:
             lo = array(raw, "Data.Toltec.LoFreq")
             bounds = np.r_[0, np.flatnonzero(np.diff(lo) < 0) + 1, len(lo)]
@@ -52,8 +52,10 @@ def main():
             expected = {key: [] for key in ("i", "q", "std_i", "std_q", "frequency_hz")}
             acquired = []
             for block, (begin, end) in enumerate(zip(bounds[:-1], bounds[1:])):
-                for frequency in np.unique(lo[begin:end]):
-                    rows = np.flatnonzero(lo[begin:end] == frequency) + begin
+                probes = np.r_[begin, np.flatnonzero(np.diff(lo[begin:end]) != 0) + begin + 1, end]
+                for start, stop in zip(probes[:-1], probes[1:]):
+                    frequency = lo[start]
+                    rows = np.arange(start, stop)
                     acquired.append(len(rows))
                     for key, value in (("i", i), ("q", q)):
                         expected[key].append(value[rows].mean(axis=0))

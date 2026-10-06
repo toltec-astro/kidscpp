@@ -10,11 +10,9 @@ struct DataProdOutputConfig {
 class DataProdOutput {
 public:
   explicit DataProdOutput(DataProdOutputConfig config);
-  void operator()(const io::AcquisitionInfo &, const ReducedSweep &,
-                  const AcquisitionStatus &) const;
+  void operator()(const io::AcquisitionInfo &, const ReducedSweep &) const;
   void operator()(const io::AcquisitionInfo &, const SweepFitResult &,
-                  const FitOptions &, const AcquisitionStatus &,
-                  const BlockIndex &) const;
+                  const FitOptions &, const BlockIndex &) const;
   [[nodiscard]] io::TimeStreamWriter
   timestream(const io::AcquisitionInfo &, const TimeStreamSolver &, SampleRange,
              double normalization, const BlockIndex &) const;

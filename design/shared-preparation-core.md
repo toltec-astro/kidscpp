@@ -1,5 +1,7 @@
 # Shared acquisition contract for C++ and Python
 
+> The 2026-10-06 ordered-probe correction in [ACQ-07](cross-language-conformance.md#acq-07--reduction-preserves-received-frequencyiq-pairing) supersedes the grouping/optional-uncertainty proposals below. BlockIdentify owns the final probe axis; reduction always returns per-probe scatter. This document records earlier design exploration.
+
 Use separate NumPy and Eigen implementations of acquisition indexing, sweep
 grouping, frequency construction and numerical preparation under one tested
 scientific contract. The [conformance design](cross-language-conformance.md)

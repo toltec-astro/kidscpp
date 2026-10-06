@@ -64,21 +64,15 @@ NB_MODULE(_core, m) {
       "index"_a, "counters"_a.noconvert(),
       nb::call_guard<nb::gil_scoped_release>());
   nb::class_<kr::SweepReduce>(m, "SweepReduce")
-      .def(nb::init<kr::SweepReduceConfig>(),
-           "config"_a = kr::SweepReduceConfig{})
-      .def(
-          "__call__",
-          [](const kr::SweepReduce &reduce, MatrixInput i, MatrixInput q,
-             kr::BlockIndex index, const std::vector<kr::Index> &channels,
-             MatrixInput tones, double center,
-             std::optional<kr::SampleRange> window) {
-            return reduce(as_matrix(i), as_matrix(q), std::move(index),
-                          channels, as_matrix(tones), center, window);
-          },
-          "i"_a.noconvert(), "q"_a.noconvert(), "index"_a, "input_channels"_a,
-          "tone_hz"_a.noconvert(), "lo_center_hz"_a,
-          "sample_window"_a = nb::none(),
-          nb::call_guard<nb::gil_scoped_release>());
+      .def(nb::init<>())
+      .def("__call__", [](const kr::SweepReduce &step, const kr::BlockData &data) {
+        return step(data);
+      }, "data"_a,
+           nb::call_guard<nb::gil_scoped_release>())
+      .def("__call__", [](const kr::SweepReduce &step, const PythonBlockView &data) {
+        return step(data.view());
+      }, "data"_a,
+           nb::call_guard<nb::gil_scoped_release>());
   m.def("iq_normalization", &kr::iq_normalization, "data_accumlen"_a,
         "model_params_accumlen"_a);
   m.def(

@@ -116,6 +116,36 @@ ChannelFit fit(std::vector<Point> points, double input, const FitOptions &o, Ind
         d.flags |= fit_insufficient_data | fit_unusable;
         return result;
     }
+    // Only the derivative initializer needs distinct coordinates. Repeated
+    // dwells remain separate observations in both S21 passes and diagnostics.
+    // For the D21 seed alone, average their reduced I/Q with equal dwell weight.
+    // Avoid the extra buffer for the usual single-visit sweep.
+    std::vector<Point> seed_points;
+    const bool repeated = std::adjacent_find(
+        points.begin(), points.end(),
+        [](const auto &a, const auto &b) { return a.f == b.f; }) != points.end();
+    if (repeated) {
+        for (std::size_t begin = 0; begin < points.size();) {
+            auto end = begin + 1;
+            while (end < points.size() && points[end].f == points[begin].f)
+                ++end;
+            auto point = points[begin];
+            if (end - begin > 1) {
+                Matrix iq(end - begin, 2);
+                for (auto n = begin; n < end; ++n)
+                    iq.row(n - begin) << points[n].i, points[n].q;
+                const Eigen::RowVector2d mean = iq.colwise().mean();
+                point.i = mean(0);
+                point.q = mean(1);
+            }
+            seed_points.push_back(point);
+            begin = end;
+        }
+        if (seed_points.size() < 5) { // five-point median/gradient initializer
+            d.flags |= fit_insufficient_data | fit_unusable;
+            return result;
+        }
+    }
     const double fmin = points.front().f, fmax = points.back().f;
     double scale = 0;
     for (const auto &v : points)
@@ -125,7 +155,7 @@ ChannelFit fit(std::vector<Point> points, double input, const FitOptions &o, Ind
         d.flags |= fit_low_gain | fit_unusable;
         return result;
     }
-    auto deriv = derivative(points);
+    auto deriv = derivative(repeated ? seed_points : points);
     window(deriv, input, o);
     std::array<double, 7> seed{input, o.window_qr, input, 1., 0., 0., 0.};
     std::array<cu::Parameter, 7> seed_settings{};
@@ -278,12 +308,11 @@ ChannelFit fit_channel(std::span<const double> frequency, std::span<const double
         points.push_back({frequency[n], i[n], q[n], 1, 1, o.use_uncertainty ? sigma_i[n] : 1,
                           o.use_uncertainty ? sigma_q[n] : 1});
     }
-    // Library callers must group duplicate frequencies before fitting, so the
-    // derivative and weighting retain one unambiguous measurement per bin.
-    std::sort(points.begin(), points.end(), [](auto a, auto b) { return a.f < b.f; });
-    for (std::size_t n = 1; n < points.size(); ++n)
-        if (points[n].f == points[n - 1].f)
-            throw Error(ErrorCode::frequency, "fit requires unique frequency bins");
+    // Sort paired coordinates, I/Q and uncertainties only in this owned buffer.
+    // The block's probe axis, raw arrays and ReducedSweep stay in acquisition order.
+    const auto by_frequency = [](const auto &a, const auto &b) { return a.f < b.f; };
+    if (!std::is_sorted(points.begin(), points.end(), by_frequency))
+        std::stable_sort(points.begin(), points.end(), by_frequency);
     auto result = fit(std::move(points), input, o, rejected);
     result.diagnostics.elapsed_seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();

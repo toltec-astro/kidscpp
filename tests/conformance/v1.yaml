@@ -13,12 +13,12 @@ sweep:
   q: [[-1, -10], [-3, -30], [-5, -50], [-8, -80]]
   expected:
     probes: [[0, 0, 40, 42, 100], [0, 1, 42, 43, 102], [0, 2, 43, 44, 100]]
-    bin_probes: [[0, 2], [1]]
-    i: [[40, 4], [50, 5]]
-    q: [[-40, -4], [-50, -5]]
-    variance_i: [[866.6666666666666, 8.666666666666666], [0, 0]]
-    frequency_hz: [[111, 107], [113, 109]]
-    acquired: [3, 1]
+    bin_probes: [[0], [1], [2]]
+    i: [[20, 2], [50, 5], [80, 8]]
+    q: [[-20, -2], [-50, -5], [-80, -8]]
+    variance_i: [[100, 1], [0, 0], [0, 0]]
+    frequency_hz: [[111, 107], [113, 109], [111, 107]]
+    acquired: [2, 1, 1]
 solve:
   channels: [7]
   parameter_names: [fp, Qr, Qc, fr, A, normI, normQ, slopeI, slopeQ, interceptI, interceptQ]

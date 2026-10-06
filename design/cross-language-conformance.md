@@ -1,7 +1,7 @@
 # Cross-language acquisition and reduction specification
 
 **Normative reference:** `kids.reduction/1`, acquisition profile
-`acquisition-index/1`, specification revision **2026-10-05**.
+`acquisition-index/1`, specification revision **2026-10-06, ordered-probe correction**.
 This section records the agreed behavior of Kidscpp v3 and the behavior to match
 in the independently installed Python implementation. MUST/MUST NOT describe
 conformance requirements; Python class names, memory layout and exception text
@@ -16,16 +16,19 @@ tune publication. It builds on ACQ-01–09; it does not replace their rules.
 
 Both implementations use `BlockIdentify → SweepReduce/TimestreamReduce →
 DataProdOutput`. Native opening and metadata remain acquisition-level operations;
-block identification is explicit. Python `BlockIdentify` builds processing scopes
-from `.block_index`; C++ returns block/axis tables and acquisition status.
+block identification is explicit. Python `BlockIdentify` exposes `.block_index`
+on its context; `BlockCreate` reuses it to create processing scopes. C++ returns
+block/axis tables and acquisition status.
 The representations differ; identities, bounds, units and numeric contracts agree.
-Standalone file jobs compose these operations. C++ `SweepFitter` and
+Standalone file processing composes these operations. C++ `SweepFitter` and
 `TimeStreamSolver` are scientific operations within that workflow.
 
 C++ model data is `ModelParamsTable`; solver coefficients are internal reusable
-state. Public `SweepPlan` is removed; `SweepReduceConfig` provides selection and
-grouping. Serialized schemas and the independent conformance fixtures remain
-unchanged. Current Python code uses `tolteca_kidsproc.reduce_sweep_samples`,
+state. Public `SweepPlan` is removed. BlockIdentify fixes probe intervals and
+order; SweepReduce has no grouping or uncertainty-disable policy. The numerical
+fixture for revisited frequencies now specifies one result per identified probe.
+Serialized table layouts are unchanged; legacy output `bin` rows each reference
+exactly one probe. Current Python code uses `tolteca_kidsproc.reduce_sweep_samples`,
 `tolteca_kids.BlockIdentify` and `SweepReduce`; older design proposals and dated
 benchmarks below retain their historical names.
 
@@ -46,22 +49,33 @@ benchmarks below retain their historical names.
    bindings and installed-consumer gate](../python/README.md#parity-gate) compare
    the currently available Python reset/dwell operations and real-file axes and
    sweeps directly with native calls. Full Python rolling-status, packet,
-   frequency-coalescing and solve conformance remains unverified; native fixture
+   and solve conformance remains unverified; native fixture
    success alone does not establish independent Python agreement.
 
-The C++ workflow boundary is `ToltecReader::inspect(AcquisitionOptions)`, returning
-one `IndexedAcquisition` with `index` (the tables) and `status` (their coverage,
+The C++ workflow boundary is `BlockIdentify(config)(ToltecAcquisition)`, returning
+one `BlockIndex` with block/probe/channel tables and `.status` (their coverage,
 completion and packet diagnostics). It detects blocks/probes once and reads no
-detector I/Q. Sweep selection, reduction and table/status products reuse this
-result. `include_channel_axis=false` is the status-only path; it reads no tone
-or model payloads and does not accept `tone_block`. Full inspection adds the
-channel projection and accepts a tone slot when the legacy layout requires it.
+detector I/Q. `include_channel_axis=false` is the status-only path and does not
+accept `tone_block`. `read_block(index, block, channels)` or `read_blocks` binds
+received samples to those identified tables in an owned `BlockData`. Reduction
+MUST consume that data without changing its index or sample order. `BlockView`
+is the same numerical interface over borrowed arrays and coordinates; both
+reducers use one implementation. The Python wrapper retains array owners and
+copies coordinate records, without copying compatible I/Q buffers. Ownership
+does not change the scientific contract.
 
-The independent core functions `index_sweep`, `inspect_acquisition` and
-`inspect_packets`, and lower-level reader `sample_index()`, `index()` and
-`status(index, evidence)` remain available. Status/packet fields live in
-`AcquisitionStatus`, not extra columns silently added to the shared axis-table
-schema. The combined result has the same snapshot limitations as ACQ-08.
+The independent functions `index_sweep`, `inspect_acquisition` and
+`inspect_packets`, and lower-level acquisition `sample_index()`, `index()` and
+`status(index, evidence)` remain available. `AcquisitionStatus` is contained in
+`BlockIndex`; its fields are not silently added to the shared axis schema.
+The [block-data API](block-data-api.md) specifies ownership and call boundaries.
+
+Python's current block table additionally exposes header-declared
+`n_sweepsteps`. C++ currently carries the same expected count in each sweep's
+`index.status.blocks[b].sweep_coverage.expected_probes`. The parity adapter
+explicitly compares these values, including empty acquisitions; it does not
+claim identical column sets for this metadata field. Existing C++ persisted
+axis schemas remain unchanged in this API refactor.
 
 ## ACQ-01 — Coordinates, terminology and table identity
 
@@ -69,8 +83,9 @@ schema. The combined result has the same snapshot limitations as ACQ-08.
   values and the recorded LO. Sample indices are dense received-row positions,
   not hardware packet counters and not nominal scheduled sample positions.
 - A **block** is an observed acquisition segment. A **probe** is a maximal run
-  of equal adjacent LO values **within that block**. A **bin** is a numerical
-  aggregation group built from one or more probes of one block.
+  of equal adjacent LO values **within that block**. Each reduced output row
+  corresponds to exactly one identified probe. The existing serialized name
+  **bin** denotes that row, not a separate grouping concept.
 - All sample, channel-table and probe-table spans are **half open** `[start,end)`.
   Core sample spans are absolute relative to `sample_origin`; file spans start
   at zero. `n_samples = sample_end - sample_start`. Block IDs and `step` are
@@ -243,9 +258,9 @@ is the origin. Only the observed tail can be ongoing.
 | Core inspection / `kidscpp status` | Rolling: no tail confirmation; report the 90% estimate without accepting it |
 | `kidscpp sweep` | Existing post-block invocation confirms the observed tail |
 | `sweep --rolling` | Select latest completed sweep; leave unconfirmed tail open |
-| `--accept-sweep-heuristic` | Allow 90% estimate to close/select the tail; retain heuristic evidence label |
-| `--completed-through N` | Explicit boundary; suppress implicit post-block tail confirmation |
-| Explicit `--blocks` / `--all-blocks` | Diagnostic selection may include ongoing sweeps |
+| `--accept_sweep_heuristic` | Allow 90% estimate to close/select the tail; retain heuristic evidence label |
+| `--completed_through N` | Explicit boundary; suppress implicit post-block tail confirmation |
+| Explicit `--blocks` / `--all_blocks` | Diagnostic selection may include ongoing sweeps |
 
 Latest-sweep selection uses the greatest completed sweep-kind block (`kind & 7`),
 which can precede a completed timestream block. No eligible sweep is an error
@@ -287,27 +302,52 @@ be presented as a checked, zero-loss stream.
 
 ## ACQ-07 — Reduction preserves received frequency/I/Q pairing
 
-Reduction bins reference this index's probe IDs and received sample spans. Frequency
-bins group all probes with exactly equal LO within a selected block and sort
-by LO; dwell bins preserve acquisition order. Selected block/channel order is
-preserved. Merging revisited frequencies weights **samples**, not probe means.
-A missing frequency produces no fabricated bin. Probe membership stays explicit.
+BlockIdentify produces the final ordered probe axis. For every selected block,
+SweepReduce MUST produce exactly one row for each identified probe, in that
+block's probe-axis order. It MUST NOT merge, split, sort, deduplicate, re-identify
+or interpolate those probes. Returning to the same frequency later in a block
+produces a distinct result. Equal frequencies in different blocks are distinct.
+Explicit block/channel selection preserves identity and requested selection order;
+it does not alter the probes within a selected block.
 
-I/Q use the same received rows as the LO coordinate. Means and two-pass
-population standard deviations use actual received counts, float64 and `ddof=0`;
-NaN/Inf propagate normally, with separate finite-I/finite-Q counts. A one-sample
-finite bin has zero standard deviation. There is no implicit interpolation,
-NaN omission, nominal-grid reshape, or division by the planned repetitions.
-Frequency is evaluated as `(tone + center) + (lo - center)` in Hz. Optional
-sample windows must cover every selected bin; unselected/ongoing detector rows
-need not be loaded. Nonuniform frequency vectors remain valid fitting inputs.
-Coordinate-aware smoothing/derivative diagnostics are separate future work.
+I/Q use precisely the received sample interval recorded for that probe. Every
+result MUST contain I/Q means and population standard deviations (float64,
+`ddof=0`, actual received counts). These are mandatory products, not an optional
+calculation setting. Standard deviation is sample scatter, not standard error
+of the mean; using it for fitter weighting is a separate fitter decision.
+NaN/Inf propagate normally, with separate finite-I/finite-Q counts. A finite
+single-sample probe has zero standard deviation. An absent dwell has no row.
+There is no implicit NaN omission, nominal-grid reshape, or division by planned
+repetitions. Frequency is `(tone + center) + (lo - center)` in Hz.
+Sample windows must cover the selected probes; unselected/ongoing detector rows
+need not be loaded. The block/probe/channel index is unchanged by reduction.
 
-## ACQ-08 — Snapshot and persisted-product semantics
+A fitter MAY sort or otherwise prepare its own private working arrays. It MUST
+preserve the block's probe axis, raw and reduced data, frequency/I/Q/uncertainty
+pairing, and output tone identities/order. The native gainlintrend fitter sorts
+a private paired-data copy. Repeated frequencies remain independent S21
+measurements; only the D21 initializer uses temporary mean I/Q at each distinct
+frequency. See [FIT-03](fitting.md#ordered-probe-axes) for that calculation and
+its minimum-data requirement. These internal operations do not redefine the
+acquisition or reduction data objects.
+
+### Python cleanup to match this contract
+
+Remove `compute_uncertainty` from `tolteca_kids.SweepReduceConfig` and
+`tolteca_kidsproc.reduce_sweep_samples`. Always produce `unc_I` and `unc_Q` using
+population standard deviation. Keep the current per-probe sample-slice order
+and consume the already identified probe axis. Remove disabled-uncertainty tests
+and add mandatory-output, singleton, nonfinite, unequal-dwell and revisited-LO
+checks. The Kidscpp parity gate calls the Python default and requires both
+uncertainty arrays. The Python workspace remains owned by its separate session;
+this specification does not claim that its configuration cleanup has landed.
+
+## ACQ-08 — Observed acquisition state and persisted products
 
 The reader freezes observed extent until `refresh()` reopens the file. LO/type
-prefixes and I/Q reads stay within that extent. Old indexes and references MUST
-be discarded after refresh, even when a replacement file has the same length.
+prefixes and I/Q reads stay within that extent. Old indexes MUST NOT be used to read from the refreshed acquisition, even when
+a replacement file has the same length. Previously returned indexes and block
+data remain valid owned records; they may still be inspected or reduced.
 This is not an atomic snapshot against an active writer; today's producer flush
 and post-block controller handshake remain the synchronization contract.
 
@@ -524,9 +564,9 @@ For the initial scientific profile, retain float64 accumulation and the
 existing population standard deviation (`ddof=0`), not standard error of the
 mean. Explicitly promote integer inputs before an Eigen mean. Specify missing
 data behavior rather than switching silently from `mean` to `nanmean`.
-Resolve the existing consecutive-dwell versus sorted-unique-frequency grouping
-difference as a named plan policy. Preserve channel identity through arbitrary
-selection and block-specific model association. The existing
+The ordered-probe correction in ACQ-07 supersedes the former suggestion to
+expose consecutive-dwell versus sorted-unique-frequency grouping as a policy.
+Preserve channel identity through arbitrary selection and block-specific model association. The existing
 [index/plan design](shared-preparation-core.md) describes the necessary records.
 
 Cases must include analytic small arrays, deterministic randomized inputs,

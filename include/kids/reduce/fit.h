@@ -55,9 +55,10 @@ struct SweepFitResult {
 };
 
 void validate_fit_options(const FitOptions &options);
-// One received frequency/I/Q pair per bin; each rejected nonfinite pair is
-// counted. No nominal-grid reshape. Only this channel's fit can fail
-// numerically.
+// One received frequency/I/Q pair per probe in any order. Private fitting
+// storage sorts the paired values and uncertainties; input arrays are unchanged.
+// Repeated frequencies stay separate in S21; D21 uses temporary per-frequency
+// mean I/Q. Rejected nonfinite pairs are counted. No nominal-grid reshape.
 [[nodiscard]] ChannelFit fit_channel(std::span<const double> frequency,
                                      std::span<const double> i,
                                      std::span<const double> q, double f_in,

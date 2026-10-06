@@ -1,6 +1,7 @@
 #include "netcdf_detail.h"
 #include "model_schema_detail.h"
 #include <charconv>
+#include <atomic>
 #include <csv_parser/parser.hpp>
 #include <fstream>
 #include <numbers>
@@ -12,6 +13,7 @@ using namespace reduce;
 using detail::check;
 
 namespace {
+std::atomic<std::uint64_t> next_source_token{1};
 std::uint32_t fit_flag(double value) {
     if (!std::isfinite(value) || value < 0 || std::trunc(value) != value ||
         value > std::numeric_limits<std::uint32_t>::max()) {
@@ -21,9 +23,10 @@ std::uint32_t fit_flag(double value) {
 }
 } // namespace
 
-struct ToltecReader::Impl {
+struct ToltecAcquisition::Impl {
     detail::NcFile file;
     AcquisitionInfo info;
+    const std::uint64_t source_token = next_source_token.fetch_add(1, std::memory_order_relaxed);
     int i, q;
     std::optional<Index> sweep_count(const char *name) const {
         if (!file.maybe_var(name)) return {};
@@ -122,27 +125,27 @@ struct ToltecReader::Impl {
         }
     }
 };
-ToltecReader::ToltecReader(const std::filesystem::path &path)
+ToltecAcquisition::ToltecAcquisition(const std::filesystem::path &path)
     : impl_(std::make_unique<Impl>(path)) {}
-ToltecReader::~ToltecReader() = default;
-ToltecReader::ToltecReader(ToltecReader &&) noexcept = default;
-ToltecReader &ToltecReader::operator=(ToltecReader &&) noexcept = default;
-const AcquisitionInfo &ToltecReader::info() const noexcept { return impl_->info; }
-void ToltecReader::refresh() {
+ToltecAcquisition::~ToltecAcquisition() = default;
+ToltecAcquisition::ToltecAcquisition(ToltecAcquisition &&) noexcept = default;
+ToltecAcquisition &ToltecAcquisition::operator=(ToltecAcquisition &&) noexcept = default;
+const AcquisitionInfo &ToltecAcquisition::info() const noexcept { return impl_->info; }
+void ToltecAcquisition::refresh() {
     impl_ = std::make_unique<Impl>(std::filesystem::path(info().source));
 }
-IndexedAcquisition ToltecReader::inspect(const AcquisitionOptions &options) const {
+BlockIndex ToltecAcquisition::identify_blocks(const AcquisitionOptions &options) const {
     if (!options.include_channel_axis && options.tone_block)
         throw Error(ErrorCode::selection, "tone block selection requires channel-axis projection");
     auto axes = options.include_channel_axis
                     ? index(options.indexing, options.explicit_blocks, options.tone_block)
                     : sample_index(options.indexing, options.explicit_blocks);
-    auto checks = status(axes, options.completion);
-    return {std::move(axes), std::move(checks)};
+    axes.status = status(axes, options.completion);
+    return axes;
 }
-SampleChunk ToltecReader::read(SampleRange range, std::span<const Index> channels) const {
+SampleChunk ToltecAcquisition::read(SampleRange range, std::span<const Index> channels) const {
     if (range.begin < 0 || range.end < range.begin || range.end > info().samples)
-        throw Error(ErrorCode::selection, "sample range is outside the reader snapshot");
+        throw Error(ErrorCode::selection, "sample range is outside the acquisition extent");
     const auto &f = impl_->file;
     auto columns = select_channels(info().channels, channels);
     SampleChunk result;
@@ -166,7 +169,30 @@ SampleChunk ToltecReader::read(SampleRange range, std::span<const Index> channel
     }
     return result;
 }
-std::vector<double> ToltecReader::lo_hz() const {
+BlockData ToltecAcquisition::read_blocks(const BlockIndex &index,
+        std::span<const Index> blocks, std::span<const Index> channels,
+        std::optional<SampleRange> samples) const {
+    if (index.source_token != impl_->source_token || index.samples != SampleRange{0, info().samples})
+        throw Error(ErrorCode::selection, "block index belongs to another acquisition or an earlier refresh");
+    auto selected = select_blocks(index, blocks);
+    auto range = block_sample_range(index, selected);
+    if (samples) {
+        if (samples->begin < range.begin || samples->end > range.end || samples->end < samples->begin)
+            throw Error(ErrorCode::selection, "sample range is outside selected blocks");
+        range = *samples;
+    }
+    auto raw = read(range, channels);
+    BlockData result{index, std::move(selected),
+            channels.empty() ? info().channels : std::vector<Index>(channels.begin(), channels.end()),
+            range, std::move(raw.i), std::move(raw.q), std::move(raw.time)};
+    validate_block_data(result);
+    return result;
+}
+BlockData ToltecAcquisition::read_block(const BlockIndex &index, Index block,
+        std::span<const Index> channels, std::optional<SampleRange> samples) const {
+    return read_blocks(index, std::span<const Index>(&block, 1), channels, samples);
+}
+std::vector<double> ToltecAcquisition::lo_hz() const {
     auto &f = impl_->file;
     int v = f.var("Data.Toltec.LoFreq");
     auto shape = f.shape(v);
@@ -185,7 +211,7 @@ std::vector<double> ToltecReader::lo_hz() const {
     }
     return lo;
 }
-std::optional<std::vector<std::uint32_t>> ToltecReader::packet_counts() const {
+std::optional<std::vector<std::uint32_t>> ToltecAcquisition::packet_counts() const {
     // Tlaloc records PacketCount at Ts column 3, as uint32 bits in NC_INT.
     if (info().time_variable != "Data.Toltec.Ts" || info().time_fields < 4) return {};
     auto &f = impl_->file;
@@ -211,7 +237,7 @@ std::optional<std::vector<std::uint32_t>> ToltecReader::packet_counts() const {
     }
     return result;
 }
-Matrix ToltecReader::tone_hz() const {
+Matrix ToltecAcquisition::tone_hz() const {
     auto &f = impl_->file;
     int v = f.var("Header.Toltec.ToneFreq");
     auto shape = f.shape(v);
@@ -226,7 +252,7 @@ Matrix ToltecReader::tone_hz() const {
     tones *= detail::hz_factor(f.units(v));
     return tones;
 }
-BlockIndex ToltecReader::sample_index(IndexOptions options,
+BlockIndex ToltecAcquisition::sample_index(IndexOptions options,
                                             std::span<const SampleRange> explicit_blocks) const {
     auto &f = impl_->file;
     if (options.sample_origin != 0) {
@@ -250,7 +276,7 @@ BlockIndex ToltecReader::sample_index(IndexOptions options,
         if (types[s] == 0) kinds[s] = 8;
         else if (types[s] == 1) kinds[s] = default_kind == 8 ? 7 : default_kind;
         else if (types[s] == 2) kinds[s] = 4;
-        else throw Error(ErrorCode::input, "unknown or unwritten TolTEC sample type in snapshot");
+        else throw Error(ErrorCode::input, "unknown or unwritten TolTEC sample type in acquisition");
     }
     // Inspect every LO value: matching endpoints can conceal interior probes.
     // The legacy constant-LO fallback must never invent sweep frequencies just
@@ -273,6 +299,7 @@ BlockIndex ToltecReader::sample_index(IndexOptions options,
         ranges.push_back({start, info().samples});
     }
     auto result = index_sweep(lo, options, ranges);
+    result.source_token = impl_->source_token;
     for (Index b = 0; b < result.block_table.size(); ++b) {
         const auto samples = result.block_table[b].samples;
         const auto kind = kinds[samples.begin];
@@ -283,7 +310,7 @@ BlockIndex ToltecReader::sample_index(IndexOptions options,
     }
     return result;
 }
-BlockIndex ToltecReader::index(IndexOptions options,
+BlockIndex ToltecAcquisition::index(IndexOptions options,
                                      std::span<const SampleRange> explicit_blocks,
                                      std::optional<Index> tone_block) const {
     auto &f = impl_->file;
@@ -353,9 +380,9 @@ BlockIndex ToltecReader::index(IndexOptions options,
     }
     return result;
 }
-AcquisitionStatus ToltecReader::status(const BlockIndex &index, CompletionEvidence evidence) const {
-    if (index.samples != SampleRange{0, info().samples})
-        throw Error(ErrorCode::selection, "completion index does not cover this input snapshot");
+AcquisitionStatus ToltecAcquisition::status(const BlockIndex &index, CompletionEvidence evidence) const {
+    if (index.source_token != impl_->source_token || index.samples != SampleRange{0, info().samples})
+        throw Error(ErrorCode::selection, "completion index belongs to another acquisition or an earlier refresh");
     validate_index(index);
     auto steps = info().sweep_steps, repeats = info().samples_per_step;
     if (info().obs_type < 2 && (index.block_table.data_kind.unaryExpr([](Index kind) { return (kind & 7) != 0; })).any()) {
@@ -373,7 +400,7 @@ AcquisitionStatus ToltecReader::status(const BlockIndex &index, CompletionEviden
     if (const auto packets = packet_counts()) result.packet_check = inspect_packets(index, *packets);
     return result;
 }
-ModelParamsTable ToltecReader::model_params_table(std::optional<Eigen::Index> block) const {
+ModelParamsTable ToltecAcquisition::model_params_table(std::optional<Eigen::Index> block) const {
     auto &f = impl_->file;
     int v = f.var("Header.Toltec.ModelParams"), h = f.var("Header.Toltec.ModelParamsHeader");
     auto shape = f.shape(v), hs = f.shape(h);

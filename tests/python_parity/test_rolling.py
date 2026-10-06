@@ -14,14 +14,15 @@ from netCDF4 import Dataset
 from xarray.backends.netCDF4_ import NetCDF4ArrayWrapper
 from tollan.accessor.xarray import ensure_datatree
 from tolteca_datamodels.toltec import open_toltec_kids
-from tolteca_kids import BlockIdentify as PythonIdentify, SweepReduce as PythonReduce
+from tolteca_kids import BlockIdentify as PythonIdentify, BlockCreate as PythonCreate, SweepReduce as PythonReduce
 from kidscpp import reduce as kr
-from kidscpp.io import ToltecReader, AcquisitionOptions
+from kidscpp.io import ToltecAcquisition, AcquisitionOptions
 from kidscpp.workflow import BlockIdentify
 
 FIXTURES = Path(__file__).resolve().parents[1] / "conformance"
 sys.path.insert(0, str(FIXTURES))
 from tune_acquisition import create_empty, append_rows
+from axis_parity import compare_axis_table
 
 ROLLING = yaml.safe_load((FIXTURES / "rolling-file-v1.yaml").read_text())
 
@@ -34,7 +35,7 @@ def test_incremental_acquisition_tables_and_status(tune_path, tmp_path, monkeypa
     create_empty(tune_path, path)
     source_end = 0
     old_snapshots = []
-    with ToltecReader(path) as reader:
+    with ToltecAcquisition(path) as reader:
         for stage in ROLLING["stages"]:
             rows = [row for row in range(source_end, stage["source_end"])
                     if row not in ROLLING["missing_source_rows"]]
@@ -46,14 +47,14 @@ def test_incremental_acquisition_tables_and_status(tune_path, tmp_path, monkeypa
             assert reader.info.acquisition_unlimited
             assert reader.info.tone_header_slots == 2
             snapshot = BlockIdentify()(reader)
-            index = snapshot.index
+            index = snapshot
             assert index.block_table.sample_end.tolist() == stage["block_ends"]
             assert len(index.probe_axis) == stage["probes"]
             assert len(index.chan_axis) == 633 * len(stage["block_ends"])
             assert sum(index.probe_axis.n_samples) == stage["samples"]
             old_snapshots.append((snapshot, stage["samples"]))
             for previous, extent in old_snapshots:
-                assert previous.index.samples.end == extent
+                assert previous.samples.end == extent
             # Fail if Python identification forces detector arrays to load.
             read = NetCDF4ArrayWrapper.__getitem__
             def no_iq(array, key):
@@ -63,24 +64,17 @@ def test_incremental_acquisition_tables_and_status(tune_path, tmp_path, monkeypa
                 with monkeypatch.context() as patch:
                     patch.setattr(NetCDF4ArrayWrapper, "__getitem__", no_iq)
                     tree = PythonIdentify()(ensure_datatree(source))
+                    PythonCreate()(tree)  # reuses the identified index; no I/Q load
                     for native, node in ((index.block_table, "index"),
                                          (index.chan_axis, "chan"),
                                          (index.probe_axis, "probe")):
                         peer = tree[f"blocks/{node}"].dataset
-                        assert set(native.units) == set(peer.variables)
-                        for name, unit in native.units.items():
-                            np.testing.assert_array_equal(getattr(native, name), peer[name].values)
-                            assert u.Unit(unit or "") == u.Unit(peer[name].attrs.get("units") or "")
+                        compare_axis_table(native, peer, index)
                 # Actual received LO/I/Q pairs survive missing records; no
                 # nominal sweep grid is reconstructed by either reducer.
                 for block in range(len(stage["block_ends"])):
-                    start, end = int(index.block_table.sample_start[block]), int(index.block_table.sample_end[block])
-                    window = kr.SampleRange(start, end)
-                    samples = reader.read(window)
-                    native = kr.SweepReduce(kr.SweepReduceConfig(blocks=[block]))(
-                        samples.i, samples.q, index, reader.info.channels,
-                        index.chan_axis.f_tone.reshape(len(index.block_table), -1),
-                        reader.info.lo_center_hz, sample_window=window)
+                    samples = reader.read_block(index, block)
+                    native = kr.SweepReduce()(samples)
                     PythonReduce()(tree[f"blocks/{block}"])
                     peer = tree[f"blocks/{block}"].toltec_kids.sweep
                     for name, expected in (("i", peer.I), ("q", peer.Q),

@@ -1,3 +1,4 @@
+#include "block_data_fixture.h"
 #include <complex>
 #include <gtest/gtest.h>
 #include <kids/reduce/sweep.h>
@@ -21,6 +22,33 @@ kr::ModelParamsTable model_params() {
     return c;
 }
 } // namespace
+
+TEST(Reduction, BlockViewsBorrowCoordinatesAndEigenStorage) {
+    auto index = kr::index_sweep(std::vector<double>{100, 100});
+    kr::Matrix i(2, 2), q(2, 2), tones(1, 2);
+    i << 1, 10, 3, 30;
+    q = -i;
+    tones << 7, 11;
+    auto owned = fixture_data(index, i, q, {0, 1}, tones, 100);
+    const auto view = owned.view();
+    EXPECT_EQ(&view.index, &owned.index);
+    EXPECT_EQ(view.channels.data(), owned.channels.data());
+    EXPECT_EQ(view.blocks.data(), owned.blocks.data());
+    EXPECT_EQ(view.i.data(), owned.i.data());
+    EXPECT_EQ(view.q.data(), owned.q.data());
+    EXPECT_FALSE(view.time);
+    // The same computation also accepts caller-owned Eigen matrices.
+    const kr::BlockView external{owned.index, owned.blocks, owned.channels,
+                                 owned.samples, i, q, std::nullopt};
+    const auto baseline = kr::SweepReduce{}(owned);
+    EXPECT_TRUE(kr::SweepReduce{}(external).i.isApprox(baseline.i, 0));
+    i(0, 0) = 5;
+    const auto reduced = kr::SweepReduce{}(external);
+    EXPECT_DOUBLE_EQ(reduced.i(0, 0), 4);
+    EXPECT_DOUBLE_EQ(reduced.std_i(0, 0), 1);
+    EXPECT_DOUBLE_EQ(kr::SweepReduce{}(owned).i(0, 0), 2);
+    EXPECT_DOUBLE_EQ(owned.index.probe_axis.f_lo(0), 100);
+}
 
 TEST(Reduction, AcquisitionLifecycleIsIndependentOfCoverageAndBlockKind) {
     const std::vector<kr::SampleRange> blocks{{40, 42}, {42, 44}, {44, 46}, {46, 48}, {48, 50}};
@@ -54,17 +82,17 @@ TEST(Reduction, SweepWindowDoesNotRequireUnselectedOrOngoingSamples) {
     const std::vector<double> lo{100, 102, 100, 102, 100};
     auto index = kr::index_sweep(lo, {.sample_origin = 40});
     const std::vector<kr::Index> channels{0};
-    kr::SweepReduce reduce({.blocks = {1}, .uncertainty = false});
+    kr::SweepReduce reduce;
     kr::Matrix i(2, 1), q(2, 1), tones(3, 1);
     i << 10, 20;
     q << 30, 40;
     tones << 1, 2, 3;
-    auto out = reduce(i, q, index, channels, tones, 100, kr::SampleRange{42, 44});
+    auto out = reduce(fixture_data(index, i, q, channels, tones, 100, {}, {1}, kr::SampleRange{42, 44}));
     EXPECT_TRUE(out.i.isApprox(i, 0));
     EXPECT_TRUE(out.q.isApprox(q, 0));
     EXPECT_EQ(out.frequency_hz(0, 0), 102);
     EXPECT_EQ(out.frequency_hz(1, 0), 104);
-    EXPECT_THROW((void)reduce(i, q, index, channels, tones, 100, kr::SampleRange{43, 45}), kr::Error);
+    EXPECT_THROW((void)reduce(fixture_data(index, i, q, channels, tones, 100, {}, {1}, kr::SampleRange{43, 45})), kr::Error);
 }
 
 TEST(Reduction, SweepCompletionHeuristicAllowsDistributedPacketLoss) {
@@ -132,7 +160,7 @@ TEST(Reduction, MissingSamplesAndWholeDwellsKeepReceivedFrequencyIqPairs) {
     i << 10, 12, 20, 30, 34, 50, 54;
     q = -i;
     tones << 7;
-    const auto out = kr::SweepReduce{}(i, q, index, channels, tones, 100);
+    const auto out = kr::SweepReduce{}(fixture_data(index, i, q, channels, tones, 100));
     ASSERT_EQ(out.i.rows(), 4); // No invented point at the missing frequency.
     const std::vector<double> means{11, 20, 32, 52}, frequencies{107, 109, 111, 115};
     for (int b = 0; b < 4; ++b) {
@@ -173,7 +201,7 @@ TEST(Reduction, IndexKeepsAbsoluteSpansAndExplicitBoundaries) {
     columns.probe_axis.step.resize(0);
     EXPECT_THROW((void)kr::validate_index(columns), kr::Error);
     EXPECT_THROW(
-        (void)kr::SweepReduce({.blocks = {-1}})(kr::Matrix::Zero(6, 1), kr::Matrix::Zero(6, 1), idx, std::vector<kr::Index>{0}, kr::Matrix::Zero(2, 1), 100),
+        (void)kr::SweepReduce{}(fixture_data(idx, kr::Matrix::Zero(6, 1), kr::Matrix::Zero(6, 1), {0}, kr::Matrix::Zero(2, 1), 100, {}, {-1})),
         kr::Error);
 }
 
@@ -199,36 +227,46 @@ TEST(Reduction, ValidatedProbesAreMaximalWithinEachBlock) {
     }
 }
 
-TEST(Reduction, FrequencyAndDwellReductionPreservesChannelIdentity) {
+TEST(Reduction, IdentifiedProbeOrderAndMandatoryUncertaintyPreserveChannelIdentity) {
     const std::vector<double> lo{100, 100, 102, 100};
     const std::vector<kr::Index> channels{9, 3}, selected{3, 9};
     auto idx = kr::index_sweep(lo, {.split_resets = false});
-    kr::SweepReduce reduce({.channels = selected});
+    kr::SweepReduce reduce;
     kr::Matrix i(4, 2);
     i << 1, 10, 3, 30, 5, 50, 8, 80;
     kr::Matrix q = -i, tones(1, 2);
     tones << 7, 11;
-    auto out = reduce(i, q, idx, channels, tones, 100);
-    ASSERT_EQ(out.i.rows(), 2);
-    EXPECT_DOUBLE_EQ(out.i(0, 0), 40);
-    EXPECT_DOUBLE_EQ(out.i(0, 1), 4);
-    EXPECT_NEAR(out.std_i(0, 1), std::sqrt(26.0 / 3.0), 1e-14);
-    EXPECT_EQ(out.acquired[0], 3);
-    EXPECT_EQ(out.finite_i(0, 0), 3);
+    auto out = reduce(fixture_data(idx, i, q, channels, tones, 100, selected));
+    ASSERT_EQ(out.i.rows(), 3);
+    EXPECT_DOUBLE_EQ(out.i(0, 0), 20);
+    EXPECT_DOUBLE_EQ(out.i(0, 1), 2);
+    EXPECT_DOUBLE_EQ(out.i(1, 0), 50);
+    EXPECT_DOUBLE_EQ(out.i(2, 0), 80); // revisit stays separate and in order
+    EXPECT_DOUBLE_EQ(out.std_i(0, 0), 10);
+    EXPECT_DOUBLE_EQ(out.std_i(0, 1), 1);
+    EXPECT_DOUBLE_EQ(out.std_i(1, 0), 0); // finite singleton
+    EXPECT_DOUBLE_EQ(out.std_i(2, 0), 0);
+    EXPECT_TRUE(out.std_q.isApprox(out.std_i, 0));
+    EXPECT_EQ(out.acquired, (std::vector<kr::Index>{2, 1, 1}));
+    EXPECT_EQ(out.finite_i(0, 0), 2);
+    for (kr::Index p = 0; p < 3; ++p) {
+        EXPECT_EQ(out.bins[p].probes, (std::vector<kr::Index>{p}));
+        EXPECT_EQ(out.bins[p].spans, (std::vector<kr::SampleRange>{idx.probe_axis[p].samples}));
+    }
+    EXPECT_TRUE((out.index.probe_axis.f_lo == idx.probe_axis.f_lo).all());
     EXPECT_DOUBLE_EQ(out.frequency_hz(0, 0), 111);
     EXPECT_DOUBLE_EQ(out.frequency_hz(1, 1), 109);
-    auto d = kr::SweepReduce({.grouping = kr::SweepGrouping::dwell, .uncertainty = false})(i, q, idx, channels, tones, 100);
-    EXPECT_EQ(d.i.rows(), 3);
-    EXPECT_EQ(d.std_i.size(), 0);
-    EXPECT_DOUBLE_EQ(d.i(2, 0), 8);
+    EXPECT_DOUBLE_EQ(out.frequency_hz(2, 0), 111);
     i(0, 1) = std::numeric_limits<double>::quiet_NaN();
-    out = reduce(i, q, idx, channels, tones, 100);
+    out = reduce(fixture_data(idx, i, q, channels, tones, 100, selected));
     EXPECT_TRUE(std::isnan(out.i(0, 0)));
-    EXPECT_EQ(out.finite_i(0, 0), 2);
-    EXPECT_DOUBLE_EQ(out.q(0, 0), -40);
-    EXPECT_THROW((void)kr::SweepReduce({.channels = {3, 3}})(i, q, idx, channels, tones, 100), kr::Error);
+    EXPECT_TRUE(std::isnan(out.std_i(0, 0)));
+    EXPECT_EQ(out.finite_i(0, 0), 1);
+    EXPECT_DOUBLE_EQ(out.q(0, 0), -20);
+    EXPECT_DOUBLE_EQ(out.i(2, 0), 80); // another visit cannot absorb bad samples
+    EXPECT_THROW((void)kr::SweepReduce{}(fixture_data(idx, i, q, channels, tones, 100, {3, 3})), kr::Error);
     idx.probe_axis.sample_end(0) = 1000;
-    EXPECT_THROW((void)reduce(i, q, idx, channels, tones, 100), kr::Error);
+    EXPECT_THROW((void)reduce(fixture_data(idx, i, q, channels, tones, 100, selected)), kr::Error);
 }
 
 TEST(Reduction, SolverMatchesIndependentComplexInverseAndChunking) {

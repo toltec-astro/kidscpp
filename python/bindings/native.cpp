@@ -11,12 +11,12 @@ namespace kw = kids::reduce;
 namespace {
 // Keeping I/O under the GIL serializes calls through this binding.
 struct Reader {
-  std::unique_ptr<ki::ToltecReader> value;
+  std::unique_ptr<ki::ToltecAcquisition> value;
   explicit Reader(const std::filesystem::path &path)
-      : value(std::make_unique<ki::ToltecReader>(path)) {}
-  ki::ToltecReader &get() const {
+      : value(std::make_unique<ki::ToltecAcquisition>(path)) {}
+  ki::ToltecAcquisition &get() const {
     if (!value)
-      throw nb::value_error("ToltecReader is closed");
+      throw nb::value_error("ToltecAcquisition is closed");
     return *value;
   }
 };
@@ -154,7 +154,7 @@ NB_MODULE(_native, m) {
   cAcquisitionOptions.def_ro("completion", &ki::AcquisitionOptions::completion);
   cAcquisitionOptions.def_ro("include_channel_axis",
                              &ki::AcquisitionOptions::include_channel_axis);
-  nb::class_<Reader>(m, "ToltecReader")
+  nb::class_<Reader>(m, "ToltecAcquisition")
       .def(nb::init<const std::filesystem::path &>(), "path"_a)
       .def("close", [](Reader &r) { r.value.reset(); })
       .def(
@@ -173,9 +173,9 @@ NB_MODULE(_native, m) {
       .def_prop_ro("info", [](const Reader &r) { return r.get().info(); })
       .def("refresh", [](Reader &r) { r.get().refresh(); })
       .def(
-          "inspect",
+          "identify_blocks",
           [](const Reader &r, const ki::AcquisitionOptions &options) {
-            return r.get().inspect(options);
+            return r.get().identify_blocks(options);
           },
           "options"_a = ki::AcquisitionOptions{})
       .def(
@@ -210,6 +210,18 @@ NB_MODULE(_native, m) {
             return r.get().read(range, channels);
           },
           "range"_a, "channels"_a = std::vector<kr::Index>{})
+      .def("read_block", [](const Reader &r, const kr::BlockIndex &index, kr::Index block,
+                           const std::vector<kr::Index> &channels,
+                           std::optional<kr::SampleRange> samples) {
+        return r.get().read_block(index, block, channels, samples);
+      }, "index"_a, "block"_a, "channels"_a = std::vector<kr::Index>{}, "samples"_a = nb::none())
+      .def("read_blocks", [](const Reader &r, const kr::BlockIndex &index,
+                            const std::vector<kr::Index> &blocks,
+                            const std::vector<kr::Index> &channels,
+                            std::optional<kr::SampleRange> samples) {
+        return r.get().read_blocks(index, blocks, channels, samples);
+      }, "index"_a, "blocks"_a = std::vector<kr::Index>{},
+         "channels"_a = std::vector<kr::Index>{}, "samples"_a = nb::none())
       .def("lo_hz",
            [](const Reader &r) {
              const auto v = r.get().lo_hz();
@@ -234,7 +246,7 @@ NB_MODULE(_native, m) {
           [](const kr::BlockIdentify &step, const Reader &reader) {
             return step(reader.get());
           },
-          "reader"_a);
+          "acquisition"_a);
   nb::class_<kr::SweepFitter>(m, "SweepFitter")
       .def(nb::init<kr::FitOptions, kr::Execution>(),
            "options"_a = kr::FitOptions{}, "execution"_a = kr::Execution{})
@@ -246,14 +258,16 @@ NB_MODULE(_native, m) {
   nb::class_<kr::TimestreamReduce>(m, "TimestreamReduce")
       .def(nb::init<kr::TimestreamReduceConfig>(),
            "config"_a = kr::TimestreamReduceConfig{})
-      .def(
-          "__call__",
-          [](const kr::TimestreamReduce &step, MatrixInput i, MatrixInput q,
-             const kr::TimeStreamSolver &solver) {
-            return step({as_matrix(i), as_matrix(q)}, solver);
-          },
-          "i"_a.noconvert(), "q"_a.noconvert(), "solver"_a,
-          nb::call_guard<nb::gil_scoped_release>());
+      .def("__call__", [](const kr::TimestreamReduce &step, const kr::BlockData &data,
+                          const kr::TimeStreamSolver &solver) {
+        return step(data, solver);
+      }, "data"_a, "solver"_a,
+           nb::call_guard<nb::gil_scoped_release>())
+      .def("__call__", [](const kr::TimestreamReduce &step, const PythonBlockView &data,
+                          const kr::TimeStreamSolver &solver) {
+        return step(data.view(), solver);
+      }, "data"_a, "solver"_a,
+           nb::call_guard<nb::gil_scoped_release>());
   nb::class_<kr::DataProdOutputConfig>(m, "DataProdOutputConfig")
       .def(nb::init<std::filesystem::path, std::optional<std::filesystem::path>,
                     std::optional<std::filesystem::path>,
@@ -272,17 +286,15 @@ NB_MODULE(_native, m) {
       .def(nb::init<kr::DataProdOutputConfig>(), "config"_a)
       .def("__call__",
            nb::overload_cast<const ki::AcquisitionInfo &,
-                             const kr::ReducedSweep &,
-                             const kr::AcquisitionStatus &>(
+                             const kr::ReducedSweep &>(
                &kr::DataProdOutput::operator(), nb::const_),
-           "info"_a, "sweep"_a, "status"_a)
+           "info"_a, "sweep"_a)
       .def("__call__",
            nb::overload_cast<const ki::AcquisitionInfo &,
                              const kr::SweepFitResult &, const kr::FitOptions &,
-                             const kr::AcquisitionStatus &,
                              const kr::BlockIndex &>(
                &kr::DataProdOutput::operator(), nb::const_),
-           "info"_a, "fit"_a, "options"_a, "status"_a, "index"_a)
+           "info"_a, "fit"_a, "options"_a, "index"_a)
       .def("axes", &kr::DataProdOutput::axes, "info"_a, "index"_a)
       .def(
           "timestream",

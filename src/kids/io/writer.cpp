@@ -322,7 +322,7 @@ void write_sweep(const std::filesystem::path &path, const AcquisitionInfo &input
     if (!rows || !cols) {
         throw Error(ErrorCode::shape, "cannot write an empty reduced sweep");
     }
-    for (const auto *m : {&s.i, &s.q, &s.frequency_hz}) {
+    for (const auto *m : {&s.i, &s.q, &s.frequency_hz, &s.std_i, &s.std_q}) {
         if (m->rows() != rows || m->cols() != cols) {
             throw Error(ErrorCode::shape, "invalid reduced sweep shape");
         }
@@ -335,15 +335,9 @@ void write_sweep(const std::filesystem::path &path, const AcquisitionInfo &input
     if (s.acquired.size() != static_cast<std::size_t>(rows)) {
         throw Error(ErrorCode::shape, "invalid acquired counts");
     }
-    if ((s.std_i.size() && (s.std_i.rows() != rows || s.std_i.cols() != cols)) ||
-        (s.std_q.size() && (s.std_q.rows() != rows || s.std_q.cols() != cols)) ||
-        s.std_i.size() != s.std_q.size()) {
-        throw Error(ErrorCode::shape, "invalid sweep uncertainty shape");
-    }
     detail::Product p(path);
     p.common(input, "ReducedSweep");
     if (status) p.text("acquisition_status", status_yaml(input, *status));
-    p.text("grouping", s.grouping == SweepGrouping::frequency ? "frequency" : "dwell");
     p.text("uncertainty", "population standard deviation, ddof=0; nonfinite values propagate");
     p.number("f_lo_center", input.lo_center_hz);
     auto bin = p.dim("bin", rows), channel = p.dim("chan", cols);
@@ -351,10 +345,8 @@ void write_sweep(const std::filesystem::path &path, const AcquisitionInfo &input
     put_matrix(p, "i", s.i, bin, channel);
     put_matrix(p, "q", s.q, bin, channel);
     put_matrix(p, "frequency_hz", s.frequency_hz, bin, channel, "Hz");
-    if (s.std_i.size()) {
-        put_matrix(p, "std_i", s.std_i, bin, channel);
-        put_matrix(p, "std_q", s.std_q, bin, channel);
-    }
+    put_matrix(p, "std_i", s.std_i, bin, channel);
+    put_matrix(p, "std_q", s.std_q, bin, channel);
     put_counts(p, "finite_i", s.finite_i, bin, channel);
     put_counts(p, "finite_q", s.finite_q, bin, channel);
     p.put_ints(p.var("acquired", NC_INT64, {bin}), s.acquired);

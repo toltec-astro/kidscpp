@@ -22,7 +22,7 @@
 <p class="meta">Current components, entities and data flow<br />Shared Tolteca vocabulary and processing boundaries<br />Processing steps and modern C++ choices</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="2" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="2" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="2" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="2" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="public-entry-points">Public entry points</h1>
 <table>
 <thead>
@@ -34,14 +34,14 @@
 <tbody>
 <tr>
 <td>CLI: <code>status</code>, <code>sweep</code>, <code>fit</code>, <code>solve</code>, <code>run</code></td>
-<td>Standalone processing and YAML jobs</td>
+<td>Standalone processing and YAML configuration</td>
 </tr>
 <tr>
 <td><code>kids::reduce</code></td>
 <td>Block identification, reduction, fitting and output steps</td>
 </tr>
 <tr>
-<td><code>kids::io::ToltecReader</code></td>
+<td><code>kids::io::ToltecAcquisition</code></td>
 <td>File access, metadata and explicit structural inspection</td>
 </tr>
 <tr>
@@ -55,10 +55,10 @@
 </tbody>
 </table>
 <p>Current Tolteca v3 supplies the shared vocabulary. Earlier KIDs names remain useful for scientific operations and model tables.</p>
-<p class="contents"><a href="#3">Evolution</a> · <a href="#5">Components</a> · <a href="#6">Entities</a> · <a href="#9">Data flow</a> · <a href="#17">Vocabulary</a> · <a href="#20">Proxy</a> · <a href="#24">API examples</a></p>
+<p class="contents"><a href="#3">Evolution</a> · <a href="#5">Components</a> · <a href="#6">Entities</a> · <a href="#9">Data flow</a> · <a href="#17">Vocabulary</a> · <a href="#20">Proxy</a> · <a href="#24">Performance</a> · <a href="#25">API examples</a></p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="3" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="3" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="3" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="3" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="what-changed-and-why">What changed, and why</h1>
 <table>
 <thead>
@@ -92,24 +92,24 @@
 <tr>
 <td>Completed-file processing</td>
 <td>Index + completion evidence</td>
-<td>Rolling snapshots; more states to explain</td>
+<td>Rolling block states; more states to explain</td>
 </tr>
 </tbody>
 </table>
 <p class="note">Source baseline: the v1.x checkout and older production snapshot. A separately labeled v2 checkout was not identified.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="4" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="4" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="4" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="4" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="current-source-layout">Current source layout</h1>
 <div class="cols wide-left"><div>
 <pre is="marp-pre" data-auto-scaling="downscale-only" class="shiki marp-shiki" style="background-color:var(--marp-shiki-background);color:var(--marp-shiki-foreground)"><code class="language-text"><span class="line"><span>include/kids/</span></span>
-<span class="line"><span>├── data/         types, axes, acquisition,</span></span>
-<span class="line"><span>│                 model_params, signal views</span></span>
+<span class="line"><span>├── data/         types, axes, block_data,</span></span>
+<span class="line"><span>│                 acquisition, model_params, views</span></span>
 <span class="line"><span>├── model/        schema, gainlintrend equation</span></span>
 <span class="line"><span>├── reduce/       sweep, timestream, fit,</span></span>
 <span class="line"><span>│                 block_identify, output,</span></span>
 <span class="line"><span>│                 workflow</span></span>
-<span class="line"><span>├── io/toltec.h   reader + product writers</span></span>
+<span class="line"><span>├── io/toltec.h   acquisition + product writers</span></span>
 <span class="line"><span>├── core/         compatibility KidsData / WCS</span></span>
 <span class="line"><span>├── timestream/   compatibility solver</span></span>
 <span class="line"><span>└── toltec/       compatibility reader</span></span>
@@ -124,7 +124,7 @@
 </div></div>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="5" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="5" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="5" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="5" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="current-component-dependencies">Current component dependencies</h1>
 <div class="diagram small">
 <p><svg data-marp-mermaid xmlns="http://www.w3.org/2000/svg" viewBox="0 0 528.148 136.5" width="528.148" height="136.5" style="--bg:#ffffff;--fg:#17283d;--line:#64798d;--accent:#007c83;--muted:#516276;--surface:#eef5f8;--border:#c1d1dc">
@@ -215,37 +215,36 @@
 </tr>
 </tbody>
 </table>
-<p class="note">CMake targets shown. CLI/native jobs call workflow; Python core calls reduce. Compatibility uses reduce and I/O.</p>
+<p class="note">CMake targets shown. CLI/native callers call workflow; Python core calls reduce. Compatibility uses reduce and I/O.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="6" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="6" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="6" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="6" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="acquisition-entities-and-ownership">Acquisition entities and ownership</h1>
 <div class="cols">
 <div>
 <h3 id="current-containment">Current containment</h3>
-<pre is="marp-pre" data-auto-scaling="downscale-only" class="shiki marp-shiki" style="background-color:var(--marp-shiki-background);color:var(--marp-shiki-foreground)"><code class="language-text"><span class="line"><span>IndexedAcquisition</span></span>
-<span class="line"><span>├── index: BlockIndex</span></span>
-<span class="line"><span>│   ├── samples: SampleRange</span></span>
-<span class="line"><span>│   ├── block_table: BlockIndexTable</span></span>
-<span class="line"><span>│   ├── probe_axis: ProbeAxisTable</span></span>
-<span class="line"><span>│   └── chan_axis: ChanAxisTable</span></span>
+<pre is="marp-pre" data-auto-scaling="downscale-only" class="shiki marp-shiki" style="background-color:var(--marp-shiki-background);color:var(--marp-shiki-foreground)"><code class="language-text"><span class="line"><span>BlockIndex</span></span>
+<span class="line"><span>├── samples: SampleRange</span></span>
+<span class="line"><span>├── block_table: BlockIndexTable</span></span>
+<span class="line"><span>├── probe_axis: ProbeAxisTable</span></span>
+<span class="line"><span>├── chan_axis: ChanAxisTable</span></span>
 <span class="line"><span>└── status: AcquisitionStatus</span></span>
 <span class="line"><span>    ├── blocks: BlockStatus[]</span></span>
 <span class="line"><span>    ├── last_complete / ongoing IDs</span></span>
 <span class="line"><span>    └── optional packet diagnostics</span></span></code></pre>
 </div>
 <div>
-<h3 id="stored-separately">Stored separately</h3>
-<p><code>ToltecReader</code> owns the file handle and exposes <code>AcquisitionInfo</code>.</p>
-<p><code>SampleChunk</code> owns the read I/Q arrays; read() takes explicit sample bounds.</p>
-<p><code>IndexedAcquisition</code> contains neither raw I/Q nor the full observation metadata.</p>
+<h3 id="file-and-raw-data">File and raw data</h3>
+<p><code>ToltecAcquisition</code> owns the file handle and exposes <code>AcquisitionInfo</code>.</p>
+<p><code>read_block(index, block)</code> returns owned <code>BlockData</code>: original axes, selected identities and matching I/Q/time.</p>
+<p><code>read(range)</code> remains a low-level array read.</p>
 </div>
 </div>
 <p class="note">The columnar tables own Eigen arrays. Their identities and bounds must agree; public C++ fields currently permit mutation.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="7" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="7" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
-<h1 id="sample-block-probe-channel-and-bin">Sample, block, probe, channel and bin</h1>
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="7" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="7" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
+<h1 id="sample-block-probe-and-channel">Sample, block, probe and channel</h1>
 <table>
 <thead>
 <tr>
@@ -276,17 +275,17 @@
 <td><code>chan</code>, tone frequency, mask, amplitude, phase</td>
 </tr>
 <tr>
-<td>Bin</td>
-<td>A numerical reduction group</td>
-<td>One or more probes, inside one block</td>
+<td>Reduced row</td>
+<td>Mean I/Q and population standard deviation</td>
+<td>Exactly one identified probe</td>
 </tr>
 </tbody>
 </table>
-<p>Frequency grouping merges equal LO values within a block. Dwell grouping retains each observed dwell in acquisition order.</p>
+<p>BlockIdentify fixes probe intervals and order. SweepReduce always produces per-probe scatter; repeated frequencies remain separate dwells.</p>
 <p class="note">A two-sweep, 633-tone acquisition has 2 block rows and 1,266 channel rows. Native reduced arrays use (bin, channel). IDs use Eigen::Index.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="8" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="8" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="8" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="8" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="acquisition-owns-blocks-blocks-retain-data-kinds">Acquisition owns blocks; blocks retain data kinds</h1>
 <div class="cols"><div>
 <h3 id="acquisition-responsibility">Acquisition responsibility</h3>
@@ -322,10 +321,10 @@
 <p class="note">Acquisition organization and block-level static dispatch are independent. Views borrow arrays; owners must outlive them.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="9" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="9" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="9" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="9" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="sweep-reduction-data-flow">Sweep reduction data flow</h1>
 <div class="diagram small">
-<p><svg data-marp-mermaid xmlns="http://www.w3.org/2000/svg" viewBox="0 0 668.5540000000001 81.6" width="668.5540000000001" height="81.6" style="--bg:#ffffff;--fg:#17283d;--line:#64798d;--accent:#007c83;--muted:#516276;--surface:#eef5f8;--border:#c1d1dc">
+<p><svg data-marp-mermaid xmlns="http://www.w3.org/2000/svg" viewBox="0 0 872.8380000000001 81.6" width="872.8380000000001" height="81.6" style="--bg:#ffffff;--fg:#17283d;--line:#64798d;--accent:#007c83;--muted:#516276;--surface:#eef5f8;--border:#c1d1dc">
 <style>
   
   text { font-family: 'Arial', system-ui, sans-serif; }
@@ -353,27 +352,36 @@
     <polygon points="8 0, 0 2.5, 8 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
   </marker>
 </defs>
-<polyline class="edge" data-from="A" data-to="B" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="axes and status" points="121.53200000000001,22.450000000000003 260.838,22.450000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
-<polyline class="edge" data-from="B" data-to="C" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="ReducedSweep" points="388.744,22.450000000000003 529.238,22.450000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
-<g class="edge-label" data-from="A" data-to="B" data-label="axes and status">
-  <rect x="145.53199999999998" y="6.450000000000001" width="91.30600000000001" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
-  <text x="191.185" y="21.6" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">axes and status</text>
+<polyline class="edge" data-from="A" data-to="R" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="BlockIndex" points="121.53200000000001,22.450000000000003 240.64200000000002,22.450000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="R" data-to="B" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="BlockData" points="350.764,22.450000000000003 465.12200000000007,22.450000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="B" data-to="C" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="ReducedSweep" points="593.028,22.450000000000003 733.522,22.450000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="edge-label" data-from="A" data-to="R" data-label="BlockIndex">
+  <rect x="145.532" y="6.450000000000001" width="71.11" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="181.08700000000002" y="21.6" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">BlockIndex</text>
+</g>
+<g class="edge-label" data-from="R" data-to="B" data-label="BlockData">
+  <rect x="374.764" y="6.450000000000001" width="66.358" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="407.943" y="21.6" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">BlockData</text>
 </g>
 <g class="edge-label" data-from="B" data-to="C" data-label="ReducedSweep">
-  <rect x="412.744" y="6.450000000000001" width="92.49400000000001" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
-  <text x="458.99100000000004" y="21.6" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">ReducedSweep</text>
+  <rect x="617.028" y="6.450000000000001" width="92.49400000000001" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="663.275" y="21.6" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">ReducedSweep</text>
 </g>
 <g class="node" data-id="A" data-label="BlockIdentify" data-shape="rectangle">
   <rect x="4" y="4" width="117.53200000000001" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
   <text x="62.766000000000005" y="22.450000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">BlockIdentify</text>
 </g>
+<g class="node" data-id="R" data-label="read_block" data-shape="rectangle">
+  <rect x="240.64200000000002" y="4" width="110.122" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="295.70300000000003" y="22.450000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">read_block</text>
+</g>
 <g class="node" data-id="B" data-label="SweepReduce" data-shape="rectangle">
-  <rect x="260.838" y="4" width="127.906" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="324.79100000000005" y="22.450000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">SweepReduce</text>
+  <rect x="465.12200000000007" y="4" width="127.906" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="529.075" y="22.450000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">SweepReduce</text>
 </g>
 <g class="node" data-id="C" data-label="DataProdOutput" data-shape="rectangle">
-  <rect x="529.238" y="4" width="135.31599999999997" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="596.8960000000001" y="22.450000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">DataProdOutput</text>
+  <rect x="733.522" y="4" width="135.31599999999997" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="801.1800000000001" y="22.450000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">DataProdOutput</text>
 </g>
 </svg></p>
 </div>
@@ -387,11 +395,11 @@
 <tbody>
 <tr>
 <td><code>BlockIdentify</code></td>
-<td>Native reader → block/probe/channel tables and status</td>
+<td>Opened acquisition → BlockIndex, including status</td>
 </tr>
 <tr>
 <td><code>SweepReduce</code></td>
-<td>Axes + selection + paired I/Q + tone frequencies → reduced arrays</td>
+<td>BlockData → means and scatter in identified probe order</td>
 </tr>
 <tr>
 <td><code>SweepFitter</code> (optional)</td>
@@ -403,10 +411,10 @@
 </tr>
 </tbody>
 </table>
-<p class="note">File jobs select the latest complete sweep by default. Grouping is internal to SweepReduce; outputs record contributing probe IDs.</p>
+<p class="note">Standalone processing selects the latest complete sweep by default. Each reduction row retains one identified probe in acquisition order. The fitter may sort private working data.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="10" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="10" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="10" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="10" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="fitter-types-and-static-equations">Fitter types and static equations</h1>
 <div class="diagram small">
 <p><svg data-marp-mermaid xmlns="http://www.w3.org/2000/svg" viewBox="0 0 602.038 81.6" width="602.038" height="81.6" style="--bg:#ffffff;--fg:#17283d;--line:#64798d;--accent:#007c83;--muted:#516276;--surface:#eef5f8;--border:#c1d1dc">
@@ -473,13 +481,13 @@
 <p><code>SweepFitResult</code>: block ID, <code>ModelParamsTable</code>, per-channel diagnostics.</p>
 </div>
 </div>
-<p class="note">D21 seeds two S21 passes: fixed Qr, then free Qr. All tone rows survive; flags and fallback frequencies identify poor fits.</p>
+<p class="note">Fitting sorts a private copy of paired frequency/I/Q/uncertainty. D21 uses distinct-frequency means; S21 retains every measurement. Input axes, data and tone order stay unchanged.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="11" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="11" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="11" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="11" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="timestream-solving-uses-kids-model-parameters">Timestream solving uses KIDs model parameters</h1>
 <div class="diagram small">
-<p><svg data-marp-mermaid xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680.674 81.6" width="680.674" height="81.6" style="--bg:#ffffff;--fg:#17283d;--line:#64798d;--accent:#007c83;--muted:#516276;--surface:#eef5f8;--border:#c1d1dc">
+<p><svg data-marp-mermaid xmlns="http://www.w3.org/2000/svg" viewBox="0 0 884.9580000000001 81.6" width="884.9580000000001" height="81.6" style="--bg:#ffffff;--fg:#17283d;--line:#64798d;--accent:#007c83;--muted:#516276;--surface:#eef5f8;--border:#c1d1dc">
 <style>
   
   text { font-family: 'Arial', system-ui, sans-serif; }
@@ -507,27 +515,36 @@
     <polygon points="8 0, 0 2.5, 8 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
   </marker>
 </defs>
-<polyline class="edge" data-from="A" data-to="B" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="axes and status" points="121.53200000000001,22.450000000000003 260.838,22.450000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
-<polyline class="edge" data-from="B" data-to="C" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="x, r and flags" points="416.902,22.450000000000003 541.358,22.450000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
-<g class="edge-label" data-from="A" data-to="B" data-label="axes and status">
-  <rect x="145.53199999999998" y="6.450000000000001" width="91.30600000000001" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
-  <text x="191.185" y="21.6" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">axes and status</text>
+<polyline class="edge" data-from="A" data-to="R" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="BlockIndex" points="121.53200000000001,22.450000000000003 240.64200000000002,22.450000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="R" data-to="B" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="BlockData" points="350.764,22.450000000000003 465.12200000000007,22.450000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="B" data-to="C" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="x, r and flags" points="621.186,22.450000000000003 745.642,22.450000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="edge-label" data-from="A" data-to="R" data-label="BlockIndex">
+  <rect x="145.532" y="6.450000000000001" width="71.11" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="181.08700000000002" y="21.6" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">BlockIndex</text>
+</g>
+<g class="edge-label" data-from="R" data-to="B" data-label="BlockData">
+  <rect x="374.764" y="6.450000000000001" width="66.358" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="407.943" y="21.6" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">BlockData</text>
 </g>
 <g class="edge-label" data-from="B" data-to="C" data-label="x, r and flags">
-  <rect x="440.902" y="6.450000000000001" width="76.456" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
-  <text x="479.13" y="21.6" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">x, r and flags</text>
+  <rect x="645.186" y="6.450000000000001" width="76.456" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="683.414" y="21.6" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">x, r and flags</text>
 </g>
 <g class="node" data-id="A" data-label="BlockIdentify" data-shape="rectangle">
   <rect x="4" y="4" width="117.53200000000001" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
   <text x="62.766000000000005" y="22.450000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">BlockIdentify</text>
 </g>
+<g class="node" data-id="R" data-label="read_block" data-shape="rectangle">
+  <rect x="240.64200000000002" y="4" width="110.122" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="295.70300000000003" y="22.450000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">read_block</text>
+</g>
 <g class="node" data-id="B" data-label="TimestreamReduce" data-shape="rectangle">
-  <rect x="260.838" y="4" width="156.064" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="338.87" y="22.450000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">TimestreamReduce</text>
+  <rect x="465.12200000000007" y="4" width="156.064" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="543.1540000000001" y="22.450000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">TimestreamReduce</text>
 </g>
 <g class="node" data-id="C" data-label="DataProdOutput" data-shape="rectangle">
-  <rect x="541.358" y="4" width="135.31599999999997" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="609.016" y="22.450000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">DataProdOutput</text>
+  <rect x="745.642" y="4" width="135.31599999999997" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="813.3000000000001" y="22.450000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">DataProdOutput</text>
 </g>
 </svg></p>
 </div>
@@ -535,13 +552,13 @@
 <li><code>ModelParamsTable</code> contains model schema, channel rows, parameters and fit flags.</li>
 <li>Read it from an explicit header slot or exact ECSV fit report.</li>
 <li><code>TimeStreamSolver</code> aligns rows and owns reusable coefficients.</li>
-<li><code>TimestreamReduce</code> schedules Eigen chunk solves through GrPPI.</li>
+<li><code>TimestreamReduce</code> checks block/channel identity and runs GrPPI chunk solves.</li>
 <li><code>DataProdOutput</code> opens the chunked NetCDF writer; finalization publishes it.</li>
 </ul>
 <p class="note">Each worker owns its scratch arrays. A prepared solver is read-only and reusable across chunks; no global pool is created.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="12" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="12" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="12" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="12" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="completion-and-packet-coverage-are-separate">Completion and packet coverage are separate</h1>
 <table>
 <thead>
@@ -574,13 +591,13 @@
 </tbody>
 </table>
 <p>Only received frequency/I/Q pairs enter the fit. Missing samples do not create synthetic rows or shift data onto an assumed frequency grid.</p>
-<p class="note">Preallocated header slots do not count acquired blocks. Rolling support supplies refreshed snapshots and status; it is not a background acquisition service.</p>
+<p class="note">Tlaloc can prepopulate both reserved header slots before the second sweep. Only received samples identify blocks. A missing dwell-end packet shortens coverage without establishing a within-probe counter gap.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="13" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="13" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="13" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="13" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="data-ownership-and-views">Data ownership and views</h1>
 <div class="diagram small">
-<p><svg data-marp-mermaid xmlns="http://www.w3.org/2000/svg" viewBox="0 0 469.59200000000004 136.5" width="469.59200000000004" height="136.5" style="--bg:#ffffff;--fg:#17283d;--line:#64798d;--accent:#007c83;--muted:#516276;--surface:#eef5f8;--border:#c1d1dc">
+<p><svg data-marp-mermaid xmlns="http://www.w3.org/2000/svg" viewBox="0 0 824.508 136.5" width="824.508" height="136.5" style="--bg:#ffffff;--fg:#17283d;--line:#64798d;--accent:#007c83;--muted:#516276;--surface:#eef5f8;--border:#c1d1dc">
 <style>
   
   text { font-family: 'Arial', system-ui, sans-serif; }
@@ -608,47 +625,61 @@
     <polygon points="8 0, 0 2.5, 8 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
   </marker>
 </defs>
-<polyline class="edge" data-from="A" data-to="B" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="copy or move once" points="112.64,22.450000000000003 266.796,22.450000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
-<polyline class="edge" data-from="C" data-to="D" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Eigen means and stddev" points="123.01400000000002,77.35000000000001 302.11800000000005,77.35000000000001" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
-<g class="edge-label" data-from="A" data-to="B" data-label="copy or move once">
-  <rect x="136.64" y="6.450000000000001" width="106.15600000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
-  <text x="189.718" y="21.6" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">copy or move once</text>
+<polyline class="edge" data-from="A" data-to="B" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="read selection" points="112.64,22.450000000000003 245.41200000000003,22.450000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="B" data-to="V" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="view" points="348.124,22.450000000000003 423.158,22.450000000000003 423.158,43.75 435.158,43.75" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="P" data-to="V" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="borrow" points="335.05600000000004,77.35000000000001 423.158,77.35000000000001 423.158,56.050000000000004 435.158,56.050000000000004" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="V" data-to="C" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="Eigen reductions" points="539.352,49.900000000000006 685.192,49.900000000000006" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="edge-label" data-from="A" data-to="B" data-label="read selection">
+  <rect x="136.64" y="6.450000000000001" width="84.77200000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="179.026" y="21.6" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">read selection</text>
 </g>
-<g class="edge-label" data-from="C" data-to="D" data-label="Eigen means and stddev">
-  <rect x="147.014" y="61.350000000000016" width="131.10400000000004" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
-  <text x="212.56600000000003" y="76.50000000000001" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Eigen means and stddev</text>
+<g class="edge-label" data-from="B" data-to="V" data-label="view">
+  <rect x="372.124" y="6.450000000000001" width="39.03399999999999" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="391.641" y="21.6" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">view</text>
+</g>
+<g class="edge-label" data-from="P" data-to="V" data-label="borrow">
+  <rect x="359.05600000000004" y="61.350000000000016" width="52.102" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="385.107" y="76.50000000000001" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">borrow</text>
+</g>
+<g class="edge-label" data-from="V" data-to="C" data-label="Eigen reductions">
+  <rect x="563.352" y="33.900000000000006" width="97.84000000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="612.2719999999999" y="49.050000000000004" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">Eigen reductions</text>
 </g>
 <g class="node" data-id="A" data-label="BlockIndex" data-shape="rectangle">
   <rect x="4" y="4" width="108.64" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
   <text x="58.32" y="22.450000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">BlockIndex</text>
 </g>
-<g class="node" data-id="B" data-label="ReducedSweep.index" data-shape="rectangle">
-  <rect x="266.796" y="4" width="170.88399999999996" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="352.23799999999994" y="22.450000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">ReducedSweep.index</text>
+<g class="node" data-id="B" data-label="BlockData" data-shape="rectangle">
+  <rect x="245.41200000000003" y="4" width="102.71199999999999" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="296.76800000000003" y="22.450000000000003" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">BlockData</text>
 </g>
-<g class="node" data-id="C" data-label="Borrowed I/Q" data-shape="rectangle">
-  <rect x="4.000000000000014" y="58.900000000000006" width="119.01400000000001" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="63.50700000000002" y="77.35000000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Borrowed I/Q</text>
+<g class="node" data-id="V" data-label="BlockView" data-shape="rectangle">
+  <rect x="435.158" y="31.45" width="104.194" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="487.255" y="49.900000000000006" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">BlockView</text>
 </g>
-<g class="node" data-id="D" data-label="Owned output arrays" data-shape="rectangle">
-  <rect x="302.11800000000005" y="58.900000000000006" width="163.474" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
-  <text x="383.855" y="77.35000000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Owned output arrays</text>
+<g class="node" data-id="P" data-label="Resident arrays" data-shape="rectangle">
+  <rect x="197.51700000000005" y="58.900000000000006" width="137.539" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="266.28650000000005" y="77.35000000000001" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Resident arrays</text>
+</g>
+<g class="node" data-id="C" data-label="ReducedSweep" data-shape="rectangle">
+  <rect x="685.192" y="31.45" width="135.31599999999997" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="752.85" y="49.900000000000006" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">ReducedSweep</text>
 </g>
 </svg></p>
 </div>
 <div class="cols"><div>
 <h3 id="owning-results">Owning results</h3>
-<p>Reduced arrays, block/axis tables and bin provenance survive closing the reader.</p>
-<p>Grouping is built inside <code>SweepReduce</code>; no separate public plan is copied into the result.</p>
+<p>File reads and reduced results own their arrays and index. Both survive closing the acquisition.</p>
+<p>Each reduced row retains one identified probe and its original sample interval.</p>
 </div><div>
 <h3 id="borrowed-computation">Borrowed computation</h3>
-<p><code>SweepView</code> and <code>TimestreamView</code> borrow Eigen arrays.</p>
-<p>Step boundaries validate coupled shapes and identities. Python exposes read-only result arrays.</p>
+<p><code>BlockView</code> binds resident arrays to identified axes. Both reducers accept owning data or views.</p>
+<p><code>SweepView</code> and <code>TimestreamView</code> retain static signal access. Step boundaries validate shapes and identities.</p>
 </div></div>
-<p class="note">Channel fitting extracts contiguous vectors. I/Q array borrowing does not make the full workflow zero-copy.</p>
+<p class="note">Python BlockView retains NumPy owners without copying compatible I/Q buffers. Keep storage stable while views exist; do not mutate inputs during reduction.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="14" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="14" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="14" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="14" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="citlali-and-the-new-api-share-a-solver-kernel">Citlali and the new API share a solver kernel</h1>
 <div class="diagram">
 <p><svg data-marp-mermaid xmlns="http://www.w3.org/2000/svg" viewBox="0 0 530.077 136.5" width="530.077" height="136.5" style="--bg:#ffffff;--fg:#17283d;--line:#64798d;--accent:#007c83;--muted:#516276;--surface:#eef5f8;--border:#c1d1dc">
@@ -729,7 +760,7 @@
 <p class="note">These are two integration surfaces over the same numerical solver. The compatibility code remains part of the current build.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="15" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="15" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="15" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="15" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="file-access-and-kids-processing-have-distinct-owners">File access and KIDs processing have distinct owners</h1>
 <table>
 <thead>
@@ -762,7 +793,7 @@
 <p class="note">Current v3 is authoritative. Its reader exposes .block_index; tolteca_kids explicitly requests it during preparation. A standalone C++ invocation performs both layers.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="16" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="16" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="16" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="16" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="optional-python-backend-and-parity">Optional Python backend and parity</h1>
 <div class="cols">
 <div>
@@ -770,19 +801,19 @@
 <pre is="marp-pre" data-auto-scaling="downscale-only" class="shiki marp-shiki" style="background-color:var(--marp-shiki-background);color:var(--marp-shiki-foreground)"><code class="language-text"><span class="line"><span>kidscpp Python package</span></span>
 <span class="line"><span>├── _core    reduction + Eigen</span></span>
 <span class="line"><span>└── _native  workflow + I/O + fitting</span></span></code></pre>
-<p>NumPy arrays enter through nanobind. Compatible contiguous arrays can be borrowed; owned result views keep their C++ owner alive.</p>
+<p><code>BlockView</code> borrows compatible NumPy I/Q buffers through nanobind and retains their owners. Reduced results own their arrays.</p>
 </div>
 <div>
 <h3 id="independent-tolteca-implementation">Independent Tolteca implementation</h3>
 <p>Python keeps xarray, diagnostics and its own installation path.</p>
-<p>Parity aligns block/channel identity, dimensions and units before comparing numerical values.</p>
+<p>BlockIdentify aligns block/probe/channel tables and units, from an empty file through two sweeps. Both reductions preserve received frequency/I/Q pairs when records are missing.</p>
 <p>An installed C++ backend is optional.</p>
 </div>
 </div>
-<p class="note">Shared concepts do not require identical class hierarchies. Parity targets axes and sweep reductions. The parity adapter uses current BlockIdentify and SweepReduce; full rolling, fit and solve parity remains broader work.</p>
+<p class="note">Table and sweep parity covers incremental files with empty or prepopulated spare slots. Completion and packet diagnostics currently have native fixture coverage; independent Python status, fitting and inverse parity remain open.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="17" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="17" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="17" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="17" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="use-the-established-kids-vocabulary">Use the established KIDs vocabulary</h1>
 <table>
 <thead>
@@ -806,7 +837,7 @@
 <tr>
 <td><code>SweepPlan</code></td>
 <td>Block selection + <code>SweepReduce</code></td>
-<td>Sample grouping stays inside reduction</td>
+<td>Probe intervals and order belong to BlockIdentify</td>
 </tr>
 <tr>
 <td><code>Calibration</code></td>
@@ -828,12 +859,14 @@
 <p class="note">Names follow current Tolteca v3 first, then v2, taco_recipes and Citlali. Python step contexts track execution; C++ returns explicit typed results.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="18" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="18" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
-<h1 id="processing-steps-and-file-jobs">Processing steps and file jobs</h1>
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="18" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="18" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
+<h1 id="processing-api-and-standalone-configuration">Processing API and standalone configuration</h1>
 <div class="cols"><div>
 <h3 id="processing-steps">Processing steps</h3>
 <pre is="marp-pre" data-auto-scaling="downscale-only" class="shiki marp-shiki" style="background-color:var(--marp-shiki-background);color:var(--marp-shiki-foreground)"><code class="language-text"><span class="line"><span>BlockIdentify</span></span>
-<span class="line"><span>    ↓ block/axis tables + status</span></span>
+<span class="line"><span>    ↓ BlockIndex, including status</span></span>
+<span class="line"><span>read_block(index, block)</span></span>
+<span class="line"><span>    ↓ BlockData</span></span>
 <span class="line"><span>SweepReduce / TimestreamReduce</span></span>
 <span class="line"><span>    ↓ owned scientific result</span></span>
 <span class="line"><span>DataProdOutput</span></span></code></pre>
@@ -841,14 +874,14 @@
 </div><div>
 <h3 id="file-drivers">File drivers</h3>
 <p><code>SweepInput</code> holds input and selection settings.</p>
-<p><code>SweepJob</code> owns reduced NetCDF output.</p>
-<p><code>FitJob</code> owns fitted ECSV output and optional diagnostics.</p>
-<p>Each job has its own output paths. The CLI composes the same library steps.</p>
+<p><code>SweepConfig</code> describes reduced NetCDF output.</p>
+<p><code>FitConfig</code> describes fitted ECSV and optional diagnostics.</p>
+<p><code>SolveConfig</code> describes timestream input/output. The CLI composes the same library steps.</p>
 </div></div>
-<p class="note">C++ uses explicit typed values. Python uses its existing DataTree and Tollan step/context infrastructure.</p>
+<p class="note">Constructor arguments define behavior; calls supply data. Block/channel selection belongs to the raw data, outside reducer configuration.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="19" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="19" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="19" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="19" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="choose-abstraction-at-the-right-boundary">Choose abstraction at the right boundary</h1>
 <table>
 <thead>
@@ -889,7 +922,7 @@
 <p class="note">C++23 explicit-object parameters can replace some CRTP boilerplate. They do not by themselves improve scientific performance. See <a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2021/p0847r7.html">WG21 P0847</a> and the <a href="https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#c2-use-class-if-the-class-has-an-invariant-use-struct-if-the-data-members-can-vary-independently">Core Guidelines</a>.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="20" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="20" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="20" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="20" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="proxy-candidate-for-a-runtime-boundary">Proxy: candidate for a runtime boundary</h1>
 <ul>
 <li>Microsoft's repository was archived in January 2026. Development moved to <code>ngcpp/proxy</code>; the reviewed release is 4.1.0.</li>
@@ -901,7 +934,7 @@
 <p class="note">Runtime indirection remains. No Kidscpp speedup is established. Sources: <a href="https://github.com/microsoft/proxy">project transfer</a>, <a href="https://github.com/ngcpp/proxy/releases/tag/4.1.0">4.1.0 release</a>, <a href="https://ngcpp.github.io/proxy/faq">Proxy FAQ</a>.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="21" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="21" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="21" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="21" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="grppi-and-polymorphism-solve-different-problems">GrPPI and polymorphism solve different problems</h1>
 <table>
 <thead>
@@ -938,7 +971,7 @@
 <p class="note">Taskflow now includes typed DataPipe. Assess ordering, bounded flow, errors and thread budgets, not just map speed. Sources: <a href="https://github.com/jdgarciauc3m/grppi">GrPPI</a>, <a href="https://taskflow.github.io/taskflow/classtf_1_1DataPipe.html">Taskflow</a>, <a href="https://uxlfoundation.github.io/oneTBB/main/specification/source/flow_graph.html">oneTBB</a>, <a href="https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2024/p2300r10.html">P2300</a>.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="22" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="22" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="22" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="22" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="current-scope-and-remaining-work">Current scope and remaining work</h1>
 <table>
 <thead>
@@ -956,8 +989,8 @@
 </tr>
 <tr>
 <td>Public sweep API</td>
-<td>Selection/config + callable step</td>
-<td>New acquisition formats need explicit boundaries</td>
+<td>Acquisition → BlockIndex → BlockData → reduction</td>
+<td>Future mixed blocks need tone-configuration mapping</td>
 </tr>
 <tr>
 <td>Static dispatch</td>
@@ -966,13 +999,13 @@
 </tr>
 <tr>
 <td>Execution</td>
-<td>GrPPI and explicit per-process budgets</td>
-<td>Broader hardware / 13-process profiling</td>
+<td>GrPPI; measured independent 13-process CLI bursts</td>
+<td>Measure resource budgets on the acquisition host</td>
 </tr>
 <tr>
 <td>Optional bindings</td>
-<td>Same C++ operations; independent Python parity</td>
-<td>Full rolling, fitting and inverse parity</td>
+<td>Same C++ operations; incremental table/sweep parity</td>
+<td>Python completion, packet, fitting and inverse parity</td>
 </tr>
 <tr>
 <td>Runtime polymorphism</td>
@@ -984,7 +1017,7 @@
 <p class="note">The acquisition system can continue to launch 13 independent Kidscpp processes. A shared Python service is not required.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="23" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="23" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="23" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="23" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="tlaloc-model-handoff">Tlaloc model handoff</h1>
 <table>
 <thead>
@@ -1019,56 +1052,89 @@
 </div>
 <div>
 <h3 id="semi-static-model-definition">Semi-static model definition</h3>
-<p>Change models while idle. The next file allocates its parameter layout from the descriptor. Names and dimensions stay fixed during acquisition.</p>
+<p>The next file allocates its layout from the model descriptor. Names and dimensions stay fixed during acquisition. Flags retain every input tone row.</p>
 </div>
 </div>
-<p class="note">Tlaloc transports supported ECSV descriptors without knowing the model equation. Both repeater endpoints must preserve the descriptor.</p>
+<p class="note">Local ECSV → repeater → NetCDF round trips preserve unknown model descriptors and parameter counts. A failed reduction retains the published handoff. Full controller and hardware integration remains separate.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="24" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="24" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
-<h1 id="native-sweep-reduction-api">Native sweep reduction API</h1>
-<pre is="marp-pre" data-auto-scaling="downscale-only" class="shiki marp-shiki" style="background-color:var(--marp-shiki-background);color:var(--marp-shiki-foreground)"><code class="language-cpp"><span class="line"><span style="color:var(--marp-shiki-foreground)">ki</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-token-function)">ToltecReader</span><span style="color:var(--marp-shiki-token-function)"> reader</span><span style="color:var(--marp-shiki-foreground)">(</span><span style="color:var(--marp-shiki-token-function)">tune</span><span style="color:var(--marp-shiki-foreground)">);</span></span>
-<span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> snapshot </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-foreground)"> kr</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-token-function)">BlockIdentify</span><span style="color:var(--marp-shiki-foreground)">(</span></span>
-<span class="line"><span style="color:var(--marp-shiki-foreground)">    {.completion </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-foreground)"> {.last_block_complete </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-token-constant)"> true</span><span style="color:var(--marp-shiki-foreground)">}})(reader);</span></span>
-<span class="line"><span style="color:var(--marp-shiki-token-keyword)">const</span><span style="color:var(--marp-shiki-token-keyword)"> auto</span><span style="color:var(--marp-shiki-foreground)"> block </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-token-keyword)"> *</span><span style="color:var(--marp-shiki-token-constant)">snapshot</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-token-constant)">status</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-foreground)">last_complete_block;</span></span>
-<span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> window </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-token-constant)"> snapshot</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-token-constant)">index</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-foreground)">block_table[block]</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-foreground)">samples;</span></span>
-<span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> raw </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-token-constant)"> reader</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-token-function)">read</span><span style="color:var(--marp-shiki-foreground)">(window);</span></span>
-<span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> sweep </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-foreground)"> kr</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-token-function)">SweepReduce</span><span style="color:var(--marp-shiki-foreground)">({.blocks </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-foreground)"> {block}})(</span></span>
-<span class="line"><span style="color:var(--marp-shiki-token-constant)">    raw</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-foreground)">i</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-token-constant)"> raw</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-foreground)">q</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-token-constant)"> snapshot</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-foreground)">index</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-token-constant)"> reader</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-token-function)">info</span><span style="color:var(--marp-shiki-foreground)">()</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-foreground)">channels</span><span style="color:var(--marp-shiki-token-punctuation)">,</span></span>
-<span class="line"><span style="color:var(--marp-shiki-token-constant)">    reader</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-token-function)">tone_hz</span><span style="color:var(--marp-shiki-foreground)">()</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-token-constant)"> reader</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-token-function)">info</span><span style="color:var(--marp-shiki-foreground)">()</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-foreground)">lo_center_hz</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-foreground)"> window);</span></span>
-<span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> fitted </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-foreground)"> kr</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-foreground)">SweepFitter{}(sweep);</span></span></code></pre>
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="24" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="24" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
+<h1 id="thirteen-independent-acquisition-processes">Thirteen independent acquisition processes</h1>
+<div class="cols"><div>
+<h3 id="standalone-cli-bursts">Standalone CLI bursts</h3>
 <table>
 <thead>
 <tr>
-<th>Stage</th>
-<th>Numerical shape for this example</th>
+<th>Workers / process</th>
+<th style="text-align:right">Median burst</th>
+<th style="text-align:right">Max job RSS</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Reduced I/Q, population stddev and frequency</td>
-<td><code>(177 bins, 633 channels)</code></td>
+<td>1</td>
+<td style="text-align:right">0.918 s</td>
+<td style="text-align:right">45.9 MiB</td>
 </tr>
 <tr>
-<td>Model-parameter table</td>
-<td><code>(633 channels, model parameter count)</code></td>
+<td>2</td>
+<td style="text-align:right">0.779 s</td>
+<td style="text-align:right">46.4 MiB</td>
 </tr>
 </tbody>
 </table>
-<p class="note">Namespaces: <code>ki = kids::io</code>, <code>kr = kids::reduce</code>. Include <code>kids/reduce/workflow.h</code> and link <code>kids::workflow</code>.</p>
+<p>13 distinct files across 11 ROACHs and three observations. Each configuration fits its latest completed sweep.</p>
+</div><div>
+<h3 id="where-the-time-goes">Where the time goes</h3>
+<table>
+<thead>
+<tr>
+<th>Stage · one worker</th>
+<th style="text-align:right">Median / job</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Open + identify + read + reduce</td>
+<td style="text-align:right">16.5 ms¹</td>
+</tr>
+<tr>
+<td>Gainlintrend fitting</td>
+<td style="text-align:right">478.8 ms</td>
+</tr>
+<tr>
+<td>ECSV output</td>
+<td style="text-align:right">6.0 ms</td>
+</tr>
+</tbody>
+</table>
+<p>Fitting dominates this workload. The acquisition default remains one worker per process.</p>
+</div></div>
+<p class="note">Local macOS arm64, 12 logical CPUs; three warm-cache bursts per setting. ¹ Sum of stage medians from a separate installed-core profiler. CLI latency includes process startup and exit. Acquisition-host and full 13-ROACH measurements remain open.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="25" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="25" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="25" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="25" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
+<h1 id="native-sweep-reduction-api">Native sweep reduction API</h1>
+<pre is="marp-pre" data-auto-scaling="downscale-only" class="shiki marp-shiki" style="background-color:var(--marp-shiki-background);color:var(--marp-shiki-foreground)"><code class="language-cpp"><span class="line"><span style="color:var(--marp-shiki-foreground)">ki</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-token-function)">ToltecAcquisition</span><span style="color:var(--marp-shiki-token-function)"> acquisition</span><span style="color:var(--marp-shiki-foreground)">(</span><span style="color:var(--marp-shiki-token-function)">tune_path</span><span style="color:var(--marp-shiki-foreground)">);</span></span>
+<span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> index </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-foreground)"> kr</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-token-function)">BlockIdentify</span><span style="color:var(--marp-shiki-foreground)">(</span></span>
+<span class="line"><span style="color:var(--marp-shiki-foreground)">    {.completion </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-foreground)"> {.last_block_complete </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-token-constant)"> true</span><span style="color:var(--marp-shiki-foreground)">}})(acquisition);</span></span>
+<span class="line"><span style="color:var(--marp-shiki-token-keyword)">const</span><span style="color:var(--marp-shiki-token-keyword)"> auto</span><span style="color:var(--marp-shiki-foreground)"> block </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-token-constant)"> index</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-token-constant)">status</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-token-constant)">last_complete_block</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-token-function)">value</span><span style="color:var(--marp-shiki-foreground)">();</span></span>
+<span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> raw </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-token-constant)"> acquisition</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-token-function)">read_block</span><span style="color:var(--marp-shiki-foreground)">(index</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-foreground)"> block);</span></span>
+<span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> sweep </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-foreground)"> kr</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-foreground)">SweepReduce{}(raw);</span></span>
+<span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> fitted </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-foreground)"> kr</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-foreground)">SweepFitter{}(sweep);</span></span></code></pre>
+<p class="note"><code>tune_path</code> is a filesystem path. The controller confirms completion here; rolling callers handle absent completion. Output: 177 probes × 633 channels. Include <code>kids/reduce/workflow.h</code>; link <code>kids::workflow</code>. Aliases: <code>ki = kids::io</code>, <code>kr = kids::reduce</code>.</p>
+<footer>Kidscpp v3 · architecture review · October 2026</footer>
+</section>
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="26" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="26" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
 <h1 id="timestream-solving-api">Timestream solving API</h1>
-<pre is="marp-pre" data-auto-scaling="downscale-only" class="shiki marp-shiki" style="background-color:var(--marp-shiki-background);color:var(--marp-shiki-foreground)"><code class="language-cpp"><span class="line"><span style="color:var(--marp-shiki-foreground)">ki</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-token-function)">ToltecReader</span><span style="color:var(--marp-shiki-token-function)"> reader</span><span style="color:var(--marp-shiki-foreground)">(</span><span style="color:var(--marp-shiki-token-function)">timestream</span><span style="color:var(--marp-shiki-foreground)">);</span></span>
-<span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> snapshot </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-foreground)"> kr</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-foreground)">BlockIdentify{}(reader);</span></span>
-<span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> model_params </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-token-constant)"> reader</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-token-function)">model_params_table</span><span style="color:var(--marp-shiki-foreground)">();</span></span>
-<span class="line"><span style="color:var(--marp-shiki-foreground)">kr</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-token-function)">TimeStreamSolver</span><span style="color:var(--marp-shiki-token-function)"> solver</span><span style="color:var(--marp-shiki-foreground)">(</span><span style="color:var(--marp-shiki-token-function)">model_params</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-token-function)"> reader</span><span style="color:var(--marp-shiki-foreground)">.</span><span style="color:var(--marp-shiki-token-function)">info</span><span style="color:var(--marp-shiki-foreground)">()</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-foreground)">channels);</span></span>
-<span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> chunk </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-token-constant)"> reader</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-token-function)">read</span><span style="color:var(--marp-shiki-foreground)">({</span><span style="color:var(--marp-shiki-token-constant)">0</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-token-constant)"> 256</span><span style="color:var(--marp-shiki-foreground)">});</span></span>
+<pre is="marp-pre" data-auto-scaling="downscale-only" class="shiki marp-shiki" style="background-color:var(--marp-shiki-background);color:var(--marp-shiki-foreground)"><code class="language-cpp"><span class="line"><span style="color:var(--marp-shiki-foreground)">ki</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-token-function)">ToltecAcquisition</span><span style="color:var(--marp-shiki-token-function)"> acquisition</span><span style="color:var(--marp-shiki-foreground)">(</span><span style="color:var(--marp-shiki-token-function)">timestream_path</span><span style="color:var(--marp-shiki-foreground)">);</span></span>
+<span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> index </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-foreground)"> kr</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-foreground)">BlockIdentify{}(acquisition);</span></span>
+<span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> model_params </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-token-constant)"> acquisition</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-token-function)">model_params_table</span><span style="color:var(--marp-shiki-foreground)">();</span></span>
+<span class="line"><span style="color:var(--marp-shiki-foreground)">kr</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-token-function)">TimeStreamSolver</span><span style="color:var(--marp-shiki-token-function)"> solver</span><span style="color:var(--marp-shiki-foreground)">(</span><span style="color:var(--marp-shiki-token-function)">model_params</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-token-function)"> acquisition</span><span style="color:var(--marp-shiki-foreground)">.</span><span style="color:var(--marp-shiki-token-function)">info</span><span style="color:var(--marp-shiki-foreground)">()</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-foreground)">channels);</span></span>
+<span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> raw </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-token-constant)"> acquisition</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-token-function)">read_block</span><span style="color:var(--marp-shiki-foreground)">(index</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-token-constant)"> 0</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-foreground)"> {}</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-foreground)"> kr</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-foreground)">SampleRange{</span><span style="color:var(--marp-shiki-token-constant)">0</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-token-constant)"> 256</span><span style="color:var(--marp-shiki-foreground)">});</span></span>
 <span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> divisor </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-foreground)"> kr</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-token-function)">iq_normalization</span><span style="color:var(--marp-shiki-foreground)">(</span></span>
-<span class="line"><span style="color:var(--marp-shiki-token-keyword)">    *</span><span style="color:var(--marp-shiki-token-constant)">reader</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-token-function)">info</span><span style="color:var(--marp-shiki-foreground)">()</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-foreground)">accumlen</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-token-constant)"> 524288.0</span><span style="color:var(--marp-shiki-foreground)">);</span></span>
-<span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> solved </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-foreground)"> kr</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-token-function)">TimestreamReduce</span><span style="color:var(--marp-shiki-foreground)">({.normalization </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-foreground)"> divisor})(</span></span>
-<span class="line"><span style="color:var(--marp-shiki-foreground)">    {</span><span style="color:var(--marp-shiki-token-constant)">chunk</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-foreground)">i</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-token-constant)"> chunk</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-foreground)">q}</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-foreground)"> solver);</span></span></code></pre>
+<span class="line"><span style="color:var(--marp-shiki-token-keyword)">    *</span><span style="color:var(--marp-shiki-token-constant)">acquisition</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-token-function)">info</span><span style="color:var(--marp-shiki-foreground)">()</span><span style="color:var(--marp-shiki-token-punctuation)">.</span><span style="color:var(--marp-shiki-foreground)">accumlen</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-token-constant)"> 524288.0</span><span style="color:var(--marp-shiki-foreground)">);</span></span>
+<span class="line"><span style="color:var(--marp-shiki-token-keyword)">auto</span><span style="color:var(--marp-shiki-foreground)"> solved </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-foreground)"> kr</span><span style="color:var(--marp-shiki-token-punctuation)">::</span><span style="color:var(--marp-shiki-token-function)">TimestreamReduce</span><span style="color:var(--marp-shiki-foreground)">({.normalization </span><span style="color:var(--marp-shiki-token-keyword)">=</span><span style="color:var(--marp-shiki-foreground)"> divisor})(raw</span><span style="color:var(--marp-shiki-token-punctuation)">,</span><span style="color:var(--marp-shiki-foreground)"> solver);</span></span></code></pre>
 <ul>
 <li><code>x/r/flags</code> preserve <code>(sample, channel)</code> shape; invalid outputs are flagged NaNs.</li>
 <li>Model parameters: explicit header slot or exact ECSV path.</li>
@@ -1077,8 +1143,8 @@
 <p class="note">Model accumulation length 524288 is supplied for this observation. The library has no default. DataProdOutput owns the chunked writer.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
-</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="26" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="26" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="26" data-size="16:9">
-<h1 id="standalone-cli-and-yaml-jobs">Standalone CLI and YAML jobs</h1>
+</foreignObject></svg><svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720"><section id="27" data-paginate="true" data-footer="Kidscpp v3 · architecture review · October 2026" data-theme="kids-review" lang="C" data-marpit-pagination="27" style="--paginate:true;--footer:Kidscpp v3 · architecture review · October 2026;--theme:kids-review;" data-marpit-pagination-total="27" data-size="16:9">
+<h1 id="standalone-cli-and-yaml-configuration">Standalone CLI and YAML configuration</h1>
 <div class="cols">
 <div>
 <h3 id="direct-invocation">Direct invocation</h3>
@@ -1086,14 +1152,14 @@
 <span class="line"></span>
 <span class="line"><span style="color:var(--marp-shiki-token-function)">kidscpp</span><span style="color:var(--marp-shiki-token-string)"> fit</span><span style="color:var(--marp-shiki-token-string)"> tune.nc</span><span style="color:var(--marp-shiki-foreground)"> \</span></span>
 <span class="line"><span style="color:var(--marp-shiki-token-string)">  -o</span><span style="color:var(--marp-shiki-token-string)"> tune.ecsv</span><span style="color:var(--marp-shiki-foreground)"> \</span></span>
-<span class="line"><span style="color:var(--marp-shiki-token-string)">  --probe-output</span><span style="color:var(--marp-shiki-token-string)"> probes.ecsv</span></span>
+<span class="line"><span style="color:var(--marp-shiki-token-string)">  --probe_output</span><span style="color:var(--marp-shiki-token-string)"> probes.ecsv</span></span>
 <span class="line"></span>
 <span class="line"><span style="color:var(--marp-shiki-token-function)">kidscpp</span><span style="color:var(--marp-shiki-token-string)"> run</span><span style="color:var(--marp-shiki-token-string)"> solve.yaml</span></span></code></pre>
 <p>Default fitting selects the latest completed sweep. Use <code>--rolling</code> for an unconfirmed tail.</p>
 </div>
 <div>
 <h3 id="solveyaml"><code>solve.yaml</code></h3>
-<pre is="marp-pre" data-auto-scaling="downscale-only" class="shiki marp-shiki" style="background-color:var(--marp-shiki-background);color:var(--marp-shiki-foreground)"><code class="language-yaml"><span class="line"><span style="color:var(--marp-shiki-token-keyword)">schema</span><span style="color:var(--marp-shiki-token-keyword)">:</span><span style="color:var(--marp-shiki-token-string-expression)"> kids.job/1</span></span>
+<pre is="marp-pre" data-auto-scaling="downscale-only" class="shiki marp-shiki" style="background-color:var(--marp-shiki-background);color:var(--marp-shiki-foreground)"><code class="language-yaml"><span class="line"><span style="color:var(--marp-shiki-token-keyword)">schema</span><span style="color:var(--marp-shiki-token-keyword)">:</span><span style="color:var(--marp-shiki-token-string-expression)"> kids.reduce/1</span></span>
 <span class="line"><span style="color:var(--marp-shiki-token-keyword)">operation</span><span style="color:var(--marp-shiki-token-keyword)">:</span><span style="color:var(--marp-shiki-token-string-expression)"> solve</span></span>
 <span class="line"><span style="color:var(--marp-shiki-token-keyword)">input</span><span style="color:var(--marp-shiki-token-keyword)">:</span><span style="color:var(--marp-shiki-token-string-expression)"> timestream.nc</span></span>
 <span class="line"><span style="color:var(--marp-shiki-token-keyword)">output</span><span style="color:var(--marp-shiki-token-keyword)">:</span><span style="color:var(--marp-shiki-token-string-expression)"> solved.nc</span></span>
@@ -1105,7 +1171,7 @@
 <span class="line"><span style="color:var(--marp-shiki-token-keyword)">  chunk_samples</span><span style="color:var(--marp-shiki-token-keyword)">:</span><span style="color:var(--marp-shiki-token-constant)"> 4096</span></span></code></pre>
 </div>
 </div>
-<p class="note">YAML paths are relative to the job file. Unknown keys fail. Kidscpp publishes fresh outputs atomically; the acquisition adapter owns replacement of the current handoff.</p>
+<p class="note">YAML paths are relative to the configuration file. Unknown keys fail. Kidscpp publishes fresh outputs atomically; the acquisition adapter owns replacement of the current handoff.</p>
 <footer>Kidscpp v3 · architecture review · October 2026</footer>
 </section>
 <script>(function(){let e={h1:{proto:e=>e.HTMLHeadingElement,attrs:{role:`heading`,"aria-level":`1`},style:`display: block; font-size: 2em; margin-block-start: 0.67em; margin-block-end: 0.67em; margin-inline-start: 0px; margin-inline-end: 0px; font-weight: bold;`},h2:{proto:e=>e.HTMLHeadingElement,attrs:{role:`heading`,"aria-level":`2`},style:`display: block; font-size: 1.5em; margin-block-start: 0.83em; margin-block-end: 0.83em; margin-inline-start: 0px; margin-inline-end: 0px; font-weight: bold;`},h3:{proto:e=>e.HTMLHeadingElement,attrs:{role:`heading`,"aria-level":`3`},style:`display: block; font-size: 1.17em; margin-block-start: 1em; margin-block-end: 1em; margin-inline-start: 0px; margin-inline-end: 0px; font-weight: bold;`},h4:{proto:e=>e.HTMLHeadingElement,attrs:{role:`heading`,"aria-level":`4`},style:`display: block; margin-block-start: 1.33em; margin-block-end: 1.33em; margin-inline-start: 0px; margin-inline-end: 0px; font-weight: bold;`},h5:{proto:e=>e.HTMLHeadingElement,attrs:{role:`heading`,"aria-level":`5`},style:`display: block; font-size: 0.83em; margin-block-start: 1.67em; margin-block-end: 1.67em; margin-inline-start: 0px; margin-inline-end: 0px; font-weight: bold;`},h6:{proto:e=>e.HTMLHeadingElement,attrs:{role:`heading`,"aria-level":`6`},style:`display: block; font-size: 0.67em; margin-block-start: 2.33em; margin-block-end: 2.33em; margin-inline-start: 0px; margin-inline-end: 0px; font-weight: bold;`},span:{proto:e=>e.HTMLSpanElement},pre:{proto:e=>e.HTMLElement,style:`display: block; font-family: monospace; white-space: pre; margin: 1em 0; --marp-auto-scaling-white-space: pre;`}},t=`data-marp-auto-scaling-wrapper`,n=`data-marp-auto-scaling-svg`,r=`data-marp-auto-scaling-container`,i=e=>class extends e{container;containerSize;containerObserver;svg;svgComputedStyle;svgPreserveAspectRatio=`xMinYMid meet`;wrapper;wrapperSize;wrapperObserver;constructor(){super();let e=e=>([t])=>{let{width:n,height:r}=t.contentRect;this[e]={width:n,height:r},this.updateSVGRect()};this.attachShadow({mode:`open`}),this.containerObserver=new ResizeObserver(e(`containerSize`)),this.wrapperObserver=new ResizeObserver((...t)=>{e(`wrapperSize`)(...t),this.flushSvgDisplay()})}static get observedAttributes(){return[`data-downscale-only`]}connectedCallback(){this.shadowRoot.innerHTML=`

@@ -17,16 +17,20 @@ timestream: BlockIdentify → TimestreamReduce → DataProdOutput
 
 `BlockIdentify` is the final name from the current Python discussion; it replaces
 both the detached `prepare_kids_data` proposal and the intermediate names
-BlockDiscover/BlockExtract. Python creates its working scopes; C++ returns an
-owning `IndexedAcquisition` with a `BlockIndex` and status. Neither file opening
-nor metadata access implicitly runs the step.
+BlockDiscover/BlockExtract. Python creates its working scopes; C++ returns
+`BlockIndex` containing tables and their status. Neither opening the acquisition
+nor metadata access implicitly runs identification.
 
-The public sweep operation accepts explicit arrays, input-channel IDs, block axes
-and `SweepReduceConfig`. Grouping is internal; no `SweepPlan` is passed or copied
-into the output. `ReducedSweep` owns its axes and result-bin provenance once.
-`ModelParamsTable` replaces `Calibration`; `TimeStreamSolver` owns the aligned
-rows and reusable coefficients. `SweepFitter` returns `SweepFitResult`.
-`SweepInput` is shared by the sweep/fit jobs; each job has its own output paths.
+`ToltecAcquisition.read_block(index, block, channels)` creates owned `BlockData`
+with the original axes, sample range, channel identities and matching I/Q/time.
+`BlockView` supplies the same numerical interface over borrowed storage; the
+Python wrapper retains array owners without copying compatible I/Q buffers.
+`SweepReduce{}(raw)` produces one row per identified probe, with mandatory
+population scatter. No grouping or selection policy lives in the reducer.
+`ModelParamsTable` replaces `Calibration`; `TimeStreamSolver` owns aligned rows
+and reusable coefficients. `SweepFitter` returns `SweepFitResult`.
+`SweepConfig`, `FitConfig` and `SolveConfig` are standalone configuration records;
+each has explicit output paths. See [the current API](block-data-api.md).
 
 Headers now follow `data/`, `model/`, `reduce/`, `io/`. `SweepView` and
 `TimestreamView` use a small CRTP signal mixin independently of acquisition

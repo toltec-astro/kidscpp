@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <numeric>
+#include <random>
 #include <complex>
 #include <fstream>
 #include <gtest/gtest.h>
@@ -96,8 +99,6 @@ TEST(Fitting, ExplicitUncertaintiesAndStructuralErrors) {
     o = options();
     o.qr_min = o.qr_max;
     EXPECT_THROW((void)kr::fit_channel(data.f, data.i, data.q, fp, o), kr::Error);
-    data.f[0] = data.f[1];
-    EXPECT_THROW((void)kr::fit_channel(data.f, data.i, data.q, fp, options()), kr::Error);
     EXPECT_THROW((void)kr::fit_channel(data.f, std::span(data.i).first(2), data.q, fp, options()),
                  kr::Error);
 }
@@ -190,4 +191,86 @@ TEST(Fitting, RemovedFamiliesAreRejected) {
         o.model = name;
         EXPECT_THROW((void)kr::fit_channel(data.f, data.i, data.q, fp, o), kr::Error);
     }
+}
+
+TEST(Fitting, PrivateFrequencySortingPreservesPairsUncertaintiesAndInputArrays) {
+    Sweep original(true);
+    const auto count = original.f.size();
+    std::vector<double> si(count), sq(count);
+    for (std::size_t n = 0; n < count; ++n) {
+        original.i[n] += 3e4 * std::sin(n * .37);
+        original.q[n] += 4e4 * std::cos(n * .63);
+        si[n] = 1000. + n * 100.;
+        sq[n] = 10000. - n * 20.;
+    }
+    for (bool weighted : {false, true}) {
+        auto o = options();
+        o.use_uncertainty = weighted;
+        const auto reference = kr::fit_channel(original.f, original.i, original.q, fp, o, si, sq);
+        ASSERT_TRUE(reference.diagnostics.usable);
+        for (bool shuffled : {false, true}) {
+            std::vector<std::size_t> order(count);
+            std::iota(order.begin(), order.end(), 0);
+            if (shuffled) {
+                std::mt19937 generator(1729);
+                std::shuffle(order.begin(), order.end(), generator);
+            } else std::reverse(order.begin(), order.end());
+            std::vector<double> f(count), i(count), q(count), a(count), b(count);
+            for (std::size_t n = 0; n < count; ++n) {
+                f[n] = original.f[order[n]];
+                i[n] = original.i[order[n]];
+                q[n] = original.q[order[n]];
+                a[n] = si[order[n]];
+                b[n] = sq[order[n]];
+            }
+            const auto before = std::array{f, i, q, a, b};
+            const auto result = kr::fit_channel(f, i, q, fp, o, a, b);
+            EXPECT_EQ(result.parameters, reference.parameters);
+            EXPECT_DOUBLE_EQ(result.f_out, reference.f_out);
+            EXPECT_EQ(result.diagnostics.flags, reference.diagnostics.flags);
+            EXPECT_DOUBLE_EQ(result.diagnostics.final_cost, reference.diagnostics.final_cost);
+            EXPECT_EQ(result.diagnostics.samples, count);
+            EXPECT_EQ((std::array{f, i, q, a, b}), before);
+        }
+    }
+}
+
+TEST(Fitting, RevisitedFrequenciesKeepEveryS21Measurement) {
+    Sweep data;
+    // A full second visit, with different I/Q, in descending acquisition order.
+    const auto count = data.f.size();
+    for (std::size_t n = count; n-- > 0;) {
+        data.f.push_back(data.f[n]);
+        data.i.push_back(data.i[n] + 4e4 * std::sin(n * .37));
+        data.q.push_back(data.q[n] + 5e4 * std::cos(n * .63));
+    }
+    const auto before = std::array{data.f, data.i, data.q};
+    const auto r = kr::fit_channel(data.f, data.i, data.q, fp, options());
+    ASSERT_TRUE(r.diagnostics.usable);
+    EXPECT_EQ(r.diagnostics.samples, 2 * count);
+    EXPECT_EQ(r.diagnostics.rejected_samples, 0);
+    EXPECT_FALSE(r.diagnostics.flags & kr::fit_invalid_data);
+    EXPECT_NEAR(r.parameters[3], fr, 100.);
+    EXPECT_EQ((std::array{data.f, data.i, data.q}), before);
+    // Independently check the objective on ALL original measurements. A fit
+    // to coalesced means would have a different residual norm and cost.
+    double squared_norm = 0;
+    for (std::size_t n = 0; n < data.f.size(); ++n) {
+        const auto y = kr::S21WithGainLinTrend::evaluate(data.f[n], r.parameters.data());
+        const auto x = 2 / (r.diagnostics.window_center / 20000) *
+                       (data.f[n] - r.diagnostics.window_center);
+        squared_norm += (std::pow(y[0] - data.i[n], 2) +
+                         std::pow(y[1] - data.q[n], 2)) / (1 + x * x);
+    }
+    EXPECT_NEAR(r.diagnostics.final_cost, 2 * std::log1p(squared_norm / 4), 1e-9);
+}
+
+TEST(Fitting, TooFewDistinctSeedFrequenciesRetainsFlaggedTone) {
+    const std::vector<double> f{fp, fp + 1, fp, fp + 2, fp, fp + 3, fp, fp};
+    const std::vector<double> i(f.size(), 1), q(f.size(), 2);
+    const auto result = kr::fit_channel(f, i, q, fp, options());
+    EXPECT_EQ(result.diagnostics.samples, f.size());
+    EXPECT_EQ(result.diagnostics.flags, kr::fit_insufficient_data | kr::fit_unusable);
+    EXPECT_DOUBLE_EQ(result.f_out, fp);
+    EXPECT_TRUE(std::isnan(result.parameters[3]));
 }

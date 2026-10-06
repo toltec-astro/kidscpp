@@ -23,15 +23,15 @@ footer: 'Kidscpp v3 · architecture review · October 2026'
 
 | Entry point | Responsibility |
 |---|---|
-| CLI: `status`, `sweep`, `fit`, `solve`, `run` | Standalone processing and YAML jobs |
+| CLI: `status`, `sweep`, `fit`, `solve`, `run` | Standalone processing and YAML configuration |
 | `kids::reduce` | Block identification, reduction, fitting and output steps |
-| `kids::io::ToltecReader` | File access, metadata and explicit structural inspection |
+| `kids::io::ToltecAcquisition` | File access, metadata and explicit structural inspection |
 | `kids::TimeStreamSolver` | Existing Citlali compatibility adapter |
 | Python `kidscpp` | Optional native operations and parity testing |
 
 <p>Current Tolteca v3 supplies the shared vocabulary. Earlier KIDs names remain useful for scientific operations and model tables.</p>
 
-<p class="contents"><a href="#3">Evolution</a> · <a href="#5">Components</a> · <a href="#6">Entities</a> · <a href="#9">Data flow</a> · <a href="#17">Vocabulary</a> · <a href="#20">Proxy</a> · <a href="#24">API examples</a></p>
+<p class="contents"><a href="#3">Evolution</a> · <a href="#5">Components</a> · <a href="#6">Entities</a> · <a href="#9">Data flow</a> · <a href="#17">Vocabulary</a> · <a href="#20">Proxy</a> · <a href="#24">Performance</a> · <a href="#25">API examples</a></p>
 
 ---
 
@@ -43,7 +43,7 @@ footer: 'Kidscpp v3 · architecture review · October 2026'
 | Callable fitter/solver; results also save and plot | Separate kernels, I/O and workflow | Reuse and independent tests; less convenient navigation |
 | Directory search and header fallback | Explicit model parameters | Caller controls provenance; more explicit setup |
 | Four fitter model families | Gainlintrend + runtime schema | Stable equation; flexible parameter transport |
-| Completed-file processing | Index + completion evidence | Rolling snapshots; more states to explain |
+| Completed-file processing | Index + completion evidence | Rolling block states; more states to explain |
 
 <p class="note">Source baseline: the v1.x checkout and older production snapshot. A separately labeled v2 checkout was not identified.</p>
 
@@ -55,13 +55,13 @@ footer: 'Kidscpp v3 · architecture review · October 2026'
 
 ```text
 include/kids/
-├── data/         types, axes, acquisition,
-│                 model_params, signal views
+├── data/         types, axes, block_data,
+│                 acquisition, model_params, views
 ├── model/        schema, gainlintrend equation
 ├── reduce/       sweep, timestream, fit,
 │                 block_identify, output,
 │                 workflow
-├── io/toltec.h   reader + product writers
+├── io/toltec.h   acquisition + product writers
 ├── core/         compatibility KidsData / WCS
 ├── timestream/   compatibility solver
 └── toltec/       compatibility reader
@@ -106,7 +106,7 @@ flowchart LR
 | Fitting / I/O | Tula Ceres helper / NetCDF and Tula ECSV |
 | Workflow | Tula GrPPI policies and logging |
 
-<p class="note">CMake targets shown. CLI/native jobs call workflow; Python core calls reduce. Compatibility uses reduce and I/O.</p>
+<p class="note">CMake targets shown. CLI/native callers call workflow; Python core calls reduce. Compatibility uses reduce and I/O.</p>
 
 ---
 
@@ -118,12 +118,11 @@ flowchart LR
 ### Current containment
 
 ```text
-IndexedAcquisition
-├── index: BlockIndex
-│   ├── samples: SampleRange
-│   ├── block_table: BlockIndexTable
-│   ├── probe_axis: ProbeAxisTable
-│   └── chan_axis: ChanAxisTable
+BlockIndex
+├── samples: SampleRange
+├── block_table: BlockIndexTable
+├── probe_axis: ProbeAxisTable
+├── chan_axis: ChanAxisTable
 └── status: AcquisitionStatus
     ├── blocks: BlockStatus[]
     ├── last_complete / ongoing IDs
@@ -133,13 +132,13 @@ IndexedAcquisition
 </div>
 <div>
 
-### Stored separately
+### File and raw data
 
-`ToltecReader` owns the file handle and exposes `AcquisitionInfo`.
+`ToltecAcquisition` owns the file handle and exposes `AcquisitionInfo`.
 
-`SampleChunk` owns the read I/Q arrays; read() takes explicit sample bounds.
+`read_block(index, block)` returns owned `BlockData`: original axes, selected identities and matching I/Q/time.
 
-`IndexedAcquisition` contains neither raw I/Q nor the full observation metadata.
+`read(range)` remains a low-level array read.
 
 </div>
 </div>
@@ -148,7 +147,7 @@ IndexedAcquisition
 
 ---
 
-# Sample, block, probe, channel and bin
+# Sample, block, probe and channel
 
 | Entity | Meaning | Coordinate or shape |
 |---|---|---|
@@ -156,9 +155,9 @@ IndexedAcquisition
 | Block | An observed segment with one data kind | Sample, probe and channel row ranges |
 | Probe | One contiguous LO dwell in a block | LO, sweep offset, received sample count |
 | Channel | Original tone-column identity | `chan`, tone frequency, mask, amplitude, phase |
-| Bin | A numerical reduction group | One or more probes, inside one block |
+| Reduced row | Mean I/Q and population standard deviation | Exactly one identified probe |
 
-<p>Frequency grouping merges equal LO values within a block. Dwell grouping retains each observed dwell in acquisition order.</p>
+<p>BlockIdentify fixes probe intervals and order. SweepReduce always produces per-probe scatter; repeated frequencies remain separate dwells.</p>
 
 <p class="note">A two-sweep, 633-tone acquisition has 2 block rows and 1,266 channel rows. Native reduced arrays use (bin, channel). IDs use Eigen::Index.</p>
 
@@ -200,7 +199,8 @@ Timestream: paired I/Q, then solved x/r and flags. Time fields remain in the inp
 
 ```mermaid
 flowchart LR
-  A[BlockIdentify] -->|axes and status| B[SweepReduce]
+  A[BlockIdentify] -->|BlockIndex| R[read_block]
+  R -->|BlockData| B[SweepReduce]
   B -->|ReducedSweep| C[DataProdOutput]
 ```
 
@@ -208,12 +208,12 @@ flowchart LR
 
 | Step | Input → output |
 |---|---|
-| `BlockIdentify` | Native reader → block/probe/channel tables and status |
-| `SweepReduce` | Axes + selection + paired I/Q + tone frequencies → reduced arrays |
+| `BlockIdentify` | Opened acquisition → BlockIndex, including status |
+| `SweepReduce` | BlockData → means and scatter in identified probe order |
 | `SweepFitter` (optional) | Reduced sweep → model-parameter table and fit diagnostics |
 | `DataProdOutput` | Reduced or fitted result → NetCDF or ECSV products |
 
-<p class="note">File jobs select the latest complete sweep by default. Grouping is internal to SweepReduce; outputs record contributing probe IDs.</p>
+<p class="note">Standalone processing selects the latest complete sweep by default. Each reduction row retains one identified probe in acquisition order. The fitter may sort private working data.</p>
 
 ---
 
@@ -250,7 +250,7 @@ flowchart LR
 </div>
 </div>
 
-<p class="note">D21 seeds two S21 passes: fixed Qr, then free Qr. All tone rows survive; flags and fallback frequencies identify poor fits.</p>
+<p class="note">Fitting sorts a private copy of paired frequency/I/Q/uncertainty. D21 uses distinct-frequency means; S21 retains every measurement. Input axes, data and tone order stay unchanged.</p>
 
 ---
 
@@ -260,7 +260,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  A[BlockIdentify] -->|axes and status| B[TimestreamReduce]
+  A[BlockIdentify] -->|BlockIndex| R[read_block]
+  R -->|BlockData| B[TimestreamReduce]
   B -->|x, r and flags| C[DataProdOutput]
 ```
 
@@ -269,7 +270,7 @@ flowchart LR
 - `ModelParamsTable` contains model schema, channel rows, parameters and fit flags.
 - Read it from an explicit header slot or exact ECSV fit report.
 - `TimeStreamSolver` aligns rows and owns reusable coefficients.
-- `TimestreamReduce` schedules Eigen chunk solves through GrPPI.
+- `TimestreamReduce` checks block/channel identity and runs GrPPI chunk solves.
 - `DataProdOutput` opens the chunked NetCDF writer; finalization publishes it.
 
 <p class="note">Each worker owns its scratch arrays. A prepared solver is read-only and reusable across chunks; no global pool is created.</p>
@@ -288,7 +289,7 @@ flowchart LR
 
 <p>Only received frequency/I/Q pairs enter the fit. Missing samples do not create synthetic rows or shift data onto an assumed frequency grid.</p>
 
-<p class="note">Preallocated header slots do not count acquired blocks. Rolling support supplies refreshed snapshots and status; it is not a background acquisition service.</p>
+<p class="note">Tlaloc can prepopulate both reserved header slots before the second sweep. Only received samples identify blocks. A missing dwell-end packet shortens coverage without establishing a within-probe counter gap.</p>
 
 ---
 
@@ -298,8 +299,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  A[BlockIndex] -->|copy or move once| B[ReducedSweep.index]
-  C[Borrowed I/Q] -->|Eigen means and stddev| D[Owned output arrays]
+  A[BlockIndex] -->|read selection| B[BlockData]
+  B -->|view| V[BlockView]
+  P[Resident arrays] -->|borrow| V
+  V -->|Eigen reductions| C[ReducedSweep]
 ```
 
 </div>
@@ -308,21 +311,21 @@ flowchart LR
 
 ### Owning results
 
-Reduced arrays, block/axis tables and bin provenance survive closing the reader.
+File reads and reduced results own their arrays and index. Both survive closing the acquisition.
 
-Grouping is built inside `SweepReduce`; no separate public plan is copied into the result.
+Each reduced row retains one identified probe and its original sample interval.
 
 </div><div>
 
 ### Borrowed computation
 
-`SweepView` and `TimestreamView` borrow Eigen arrays.
+`BlockView` binds resident arrays to identified axes. Both reducers accept owning data or views.
 
-Step boundaries validate coupled shapes and identities. Python exposes read-only result arrays.
+`SweepView` and `TimestreamView` retain static signal access. Step boundaries validate shapes and identities.
 
 </div></div>
 
-<p class="note">Channel fitting extracts contiguous vectors. I/Q array borrowing does not make the full workflow zero-copy.</p>
+<p class="note">Python BlockView retains NumPy owners without copying compatible I/Q buffers. Keep storage stable while views exist; do not mutate inputs during reduction.</p>
 
 ---
 
@@ -377,7 +380,7 @@ kidscpp Python package
 └── _native  workflow + I/O + fitting
 ```
 
-NumPy arrays enter through nanobind. Compatible contiguous arrays can be borrowed; owned result views keep their C++ owner alive.
+`BlockView` borrows compatible NumPy I/Q buffers through nanobind and retains their owners. Reduced results own their arrays.
 
 </div>
 <div>
@@ -386,14 +389,14 @@ NumPy arrays enter through nanobind. Compatible contiguous arrays can be borrowe
 
 Python keeps xarray, diagnostics and its own installation path.
 
-Parity aligns block/channel identity, dimensions and units before comparing numerical values.
+BlockIdentify aligns block/probe/channel tables and units, from an empty file through two sweeps. Both reductions preserve received frequency/I/Q pairs when records are missing.
 
 An installed C++ backend is optional.
 
 </div>
 </div>
 
-<p class="note">Shared concepts do not require identical class hierarchies. Parity targets axes and sweep reductions. The parity adapter uses current BlockIdentify and SweepReduce; full rolling, fit and solve parity remains broader work.</p>
+<p class="note">Table and sweep parity covers incremental files with empty or prepopulated spare slots. Completion and packet diagnostics currently have native fixture coverage; independent Python status, fitting and inverse parity remain open.</p>
 
 ---
 
@@ -403,7 +406,7 @@ An installed C++ backend is optional.
 |---|---|---|
 | `kids::reduction` | `kids::reduce` | Reduction operations |
 | `AcquisitionIndex` | `BlockIndex` and axis tables | Recorded block/probe/channel structure |
-| `SweepPlan` | Block selection + `SweepReduce` | Sample grouping stays inside reduction |
+| `SweepPlan` | Block selection + `SweepReduce` | Probe intervals and order belong to BlockIdentify |
 | `Calibration` | `ModelParamsTable` | Header or fit-report model parameters |
 | `PreparedCalibration` | Internal solver state | Aligned model rows and coefficients |
 | `FittedSweep` | `SweepFitResult` | Model parameters and fit diagnostics |
@@ -412,7 +415,7 @@ An installed C++ backend is optional.
 
 ---
 
-# Processing steps and file jobs
+# Processing API and standalone configuration
 
 <div class="cols"><div>
 
@@ -420,7 +423,9 @@ An installed C++ backend is optional.
 
 ```text
 BlockIdentify
-    ↓ block/axis tables + status
+    ↓ BlockIndex, including status
+read_block(index, block)
+    ↓ BlockData
 SweepReduce / TimestreamReduce
     ↓ owned scientific result
 DataProdOutput
@@ -434,15 +439,15 @@ Sweep fitting adds `SweepFitter` before output. `TimeStreamSolver` is the scient
 
 `SweepInput` holds input and selection settings.
 
-`SweepJob` owns reduced NetCDF output.
+`SweepConfig` describes reduced NetCDF output.
 
-`FitJob` owns fitted ECSV output and optional diagnostics.
+`FitConfig` describes fitted ECSV and optional diagnostics.
 
-Each job has its own output paths. The CLI composes the same library steps.
+`SolveConfig` describes timestream input/output. The CLI composes the same library steps.
 
 </div></div>
 
-<p class="note">C++ uses explicit typed values. Python uses its existing DataTree and Tollan step/context infrastructure.</p>
+<p class="note">Constructor arguments define behavior; calls supply data. Block/channel selection belongs to the raw data, outside reducer configuration.</p>
 
 ---
 
@@ -493,10 +498,10 @@ Each job has its own output paths. The CLI composes the same library steps.
 | Area | Current implementation | Remaining scope |
 |---|---|---|
 | Vocabulary | BlockIdentify, reduce, model-parameter tables | Keep cross-project usage aligned |
-| Public sweep API | Selection/config + callable step | New acquisition formats need explicit boundaries |
+| Public sweep API | Acquisition → BlockIndex → BlockData → reduction | Future mixed blocks need tone-configuration mapping |
 | Static dispatch | Small signal-view and model CRTP | Add model families only with scientific evidence |
-| Execution | GrPPI and explicit per-process budgets | Broader hardware / 13-process profiling |
-| Optional bindings | Same C++ operations; independent Python parity | Full rolling, fitting and inverse parity |
+| Execution | GrPPI; measured independent 13-process CLI bursts | Measure resource budgets on the acquisition host |
+| Optional bindings | Same C++ operations; incremental table/sweep parity | Python completion, packet, fitting and inverse parity |
 | Runtime polymorphism | No new dispatch framework | Evaluate only for a concrete second backend |
 
 <p class="note">The acquisition system can continue to launch 13 independent Kidscpp processes. A shared Python service is not required.</p>
@@ -525,51 +530,73 @@ Each job has its own output paths. The CLI composes the same library steps.
 
 ### Semi-static model definition
 
-Change models while idle. The next file allocates its parameter layout from the descriptor. Names and dimensions stay fixed during acquisition.
+The next file allocates its layout from the model descriptor. Names and dimensions stay fixed during acquisition. Flags retain every input tone row.
 
 </div>
 </div>
 
-<p class="note">Tlaloc transports supported ECSV descriptors without knowing the model equation. Both repeater endpoints must preserve the descriptor.</p>
+<p class="note">Local ECSV → repeater → NetCDF round trips preserve unknown model descriptors and parameter counts. A failed reduction retains the published handoff. Full controller and hardware integration remains separate.</p>
+
+---
+
+# Thirteen independent acquisition processes
+
+<div class="cols"><div>
+
+### Standalone CLI bursts
+
+| Workers / process | Median burst | Max job RSS |
+|---|---:|---:|
+| 1 | 0.918 s | 45.9 MiB |
+| 2 | 0.779 s | 46.4 MiB |
+
+13 distinct files across 11 ROACHs and three observations. Each configuration fits its latest completed sweep.
+
+</div><div>
+
+### Where the time goes
+
+| Stage · one worker | Median / job |
+|---|---:|
+| Open + identify + read + reduce | 16.5 ms¹ |
+| Gainlintrend fitting | 478.8 ms |
+| ECSV output | 6.0 ms |
+
+Fitting dominates this workload. The acquisition default remains one worker per process.
+
+</div></div>
+
+<p class="note">Local macOS arm64, 12 logical CPUs; three warm-cache bursts per setting. ¹ Sum of stage medians from a separate installed-core profiler. CLI latency includes process startup and exit. Acquisition-host and full 13-ROACH measurements remain open.</p>
 
 ---
 
 # Native sweep reduction API
 
 ```cpp
-ki::ToltecReader reader(tune);
-auto snapshot = kr::BlockIdentify(
-    {.completion = {.last_block_complete = true}})(reader);
-const auto block = *snapshot.status.last_complete_block;
-auto window = snapshot.index.block_table[block].samples;
-auto raw = reader.read(window);
-auto sweep = kr::SweepReduce({.blocks = {block}})(
-    raw.i, raw.q, snapshot.index, reader.info().channels,
-    reader.tone_hz(), reader.info().lo_center_hz, window);
+ki::ToltecAcquisition acquisition(tune_path);
+auto index = kr::BlockIdentify(
+    {.completion = {.last_block_complete = true}})(acquisition);
+const auto block = index.status.last_complete_block.value();
+auto raw = acquisition.read_block(index, block);
+auto sweep = kr::SweepReduce{}(raw);
 auto fitted = kr::SweepFitter{}(sweep);
 ```
 
-| Stage | Numerical shape for this example |
-|---|---|
-| Reduced I/Q, population stddev and frequency | `(177 bins, 633 channels)` |
-| Model-parameter table | `(633 channels, model parameter count)` |
-
-<p class="note">Namespaces: <code>ki = kids::io</code>, <code>kr = kids::reduce</code>. Include <code>kids/reduce/workflow.h</code> and link <code>kids::workflow</code>.</p>
+<p class="note"><code>tune_path</code> is a filesystem path. The controller confirms completion here; rolling callers handle absent completion. Output: 177 probes × 633 channels. Include <code>kids/reduce/workflow.h</code>; link <code>kids::workflow</code>. Aliases: <code>ki = kids::io</code>, <code>kr = kids::reduce</code>.</p>
 
 ---
 
 # Timestream solving API
 
 ```cpp
-ki::ToltecReader reader(timestream);
-auto snapshot = kr::BlockIdentify{}(reader);
-auto model_params = reader.model_params_table();
-kr::TimeStreamSolver solver(model_params, reader.info().channels);
-auto chunk = reader.read({0, 256});
+ki::ToltecAcquisition acquisition(timestream_path);
+auto index = kr::BlockIdentify{}(acquisition);
+auto model_params = acquisition.model_params_table();
+kr::TimeStreamSolver solver(model_params, acquisition.info().channels);
+auto raw = acquisition.read_block(index, 0, {}, kr::SampleRange{0, 256});
 auto divisor = kr::iq_normalization(
-    *reader.info().accumlen, 524288.0);
-auto solved = kr::TimestreamReduce({.normalization = divisor})(
-    {chunk.i, chunk.q}, solver);
+    *acquisition.info().accumlen, 524288.0);
+auto solved = kr::TimestreamReduce({.normalization = divisor})(raw, solver);
 ```
 
 - `x/r/flags` preserve `(sample, channel)` shape; invalid outputs are flagged NaNs.
@@ -580,7 +607,7 @@ auto solved = kr::TimestreamReduce({.normalization = divisor})(
 
 ---
 
-# Standalone CLI and YAML jobs
+# Standalone CLI and YAML configuration
 
 
 
@@ -594,7 +621,7 @@ kidscpp status tune.nc
 
 kidscpp fit tune.nc \
   -o tune.ecsv \
-  --probe-output probes.ecsv
+  --probe_output probes.ecsv
 
 kidscpp run solve.yaml
 ```
@@ -607,7 +634,7 @@ Default fitting selects the latest completed sweep. Use `--rolling` for an uncon
 ### `solve.yaml`
 
 ```yaml
-schema: kids.job/1
+schema: kids.reduce/1
 operation: solve
 input: timestream.nc
 output: solved.nc
@@ -622,5 +649,4 @@ execution:
 </div>
 </div>
 
-<p class="note">YAML paths are relative to the job file. Unknown keys fail. Kidscpp publishes fresh outputs atomically; the acquisition adapter owns replacement of the current handoff.</p>
-
+<p class="note">YAML paths are relative to the configuration file. Unknown keys fail. Kidscpp publishes fresh outputs atomically; the acquisition adapter owns replacement of the current handoff.</p>

@@ -9,9 +9,9 @@ class BlockIdentify {
 public:
   explicit BlockIdentify(BlockIdentifyConfig config = {})
       : config_(std::move(config)) {}
-  [[nodiscard]] IndexedAcquisition
-  operator()(const io::ToltecReader &input) const {
-    return input.inspect(config_);
+  [[nodiscard]] BlockIndex
+  operator()(const io::ToltecAcquisition &input) const {
+    return input.identify_blocks(config_);
   }
 
 private:

@@ -6,8 +6,8 @@ Updated October 6, 2026 for the implemented API refactor on `v3.x`, based on
 [editable slides](kidscpp-native-reduction.md),
 [offline HTML](kidscpp-native-reduction.html), and [PDF](kidscpp-native-reduction.pdf).
 The earlier review is a dated audit; the current slides and implementation guide
-show the resulting API. The API refactor is committed as `fd4c558`; the acquisition follow-up adds
-validation and evidence. These development checkpoints are not a released
+show the resulting API. The API refactor is committed as `fd4c558`; the acquisition
+follow-up `3de7271` adds validation and evidence. These development checkpoints are not a released
 package version.
 
 ## Authoritative vocabulary and ownership
@@ -35,7 +35,7 @@ responsibilities do not require identical container implementations.
 
 | Source | Inspected revision / scope |
 | --- | --- |
-| Kidscpp | `v3.x`, baseline `02836a5`, plus this API refactor |
+| Kidscpp | `v3.x`, API refactor `fd4c558`, acquisition validation `3de7271` |
 | Tula | `v3.x`, `c688da0`; no changes in this refactor |
 | Actual legacy Kidscpp | `/Users/ma/Codes/toltec/toltec_astro/kidscpp`, `v1.x`, `4a3428e` |
 | Older reference | `cpp/refs/kidscpp`, `v0.1.x`, `5aaf812` |
@@ -65,18 +65,19 @@ operations in the `kids::reduce` C++ namespace.
 | 12: completion, coverage and received samples | [normative conformance contract](cross-language-conformance.md), `data/acquisition.h`, `tests/conformance/` |
 | 13: ownership and copying | `reduce/sweep.h`, `src/kids/reduce/sweep.cpp`, `data/views.h`, Python bindings |
 | 14: Citlali adapter | Citlali `include/citlali/core/engine/kidsproc.h`; Kidscpp `src/kids/timestream/solver.cpp` |
-| 15–16: Python ownership and backend | Python `tolteca_kids/{block_identify,sweep_reduce,timestream_reduce}.py`, `tolteca_kidsproc/reduction.py`; Kidscpp `python/bindings/`, `tests/python_parity/test_parity.py` |
+| 15–16: Python ownership and backend | Python `tolteca_kids/{block_identify,sweep_reduce,timestream_reduce}.py`, `tolteca_kidsproc/reduction.py`; Kidscpp `python/bindings/`, `tests/python_parity/{test_parity,test_rolling}.py` |
 | 17–18: API migration and jobs | `reduce/{sweep,timestream,workflow,output}.h`, [implementation guide](native-implementation.md) |
 | 19–22: patterns and implementation status | `data/views.h`, `model/gainlintrend.h`, review and primary research below |
-| 23: Tlaloc model transport | Tlaloc `src/Toltec{TuneReport,ModelHeader,ModelWire}.h`; [fitting contract](fitting.md) |
-| 24–26: runnable examples | [example extractor and runner](probes/kidscpp_slide_examples.py) |
+| 23: Tlaloc model transport | Tlaloc `src/Toltec{TuneReport,ModelHeader,ModelWire}.h`; [fitting contract](fitting.md), [acquisition validation](acquisition-validation.md), `tests/tlaloc_consumer/` |
+| 24: acquisition performance | [benchmark method and results](benchmarks/acquisition-13/README.md), [recorded measurements](benchmarks/acquisition-13/results-macos.json), `tests/acquisition_benchmark/` |
+| 25–27: runnable examples | [example extractor and runner](probes/kidscpp_slide_examples.py) |
 
 Header references without `include/kids/` have that prefix. Source diagrams
 separately describe data flow, containment and target dependencies.
 
 ## Implemented changes and limits
 
-- `SweepPlan` is removed. `SweepReduce` builds private grouping/column mappings
+- `SweepPlan` is removed. `SweepReduce` builds a channel mapping and follows identified probe intervals
   and transfers one owning `BlockIndex` into the flat `ReducedSweep` result.
 - `SweepView` and `TimestreamView` are real borrowed Eigen views sharing a small
   `S21View<Derived>` CRTP mixin, used by fitting and solving. Ceres model CRTP is
@@ -138,7 +139,7 @@ separately describe data flow, containment and target dependencies.
   — heterogeneous object collections; not a match for homogeneous numerical tone
   arrays here.
 
-## Validation of this implementation
+## Validation of the API and acquisition checkpoints
 
 | Gate | Result |
 | --- | --- |
@@ -147,7 +148,7 @@ separately describe data flow, containment and target dependencies.
 | Installed cross-workspace Python parity gate | 15/15 passed, including staged acquisition files |
 | Installed C++ consumers | Reduction-only, fitting, legacy, legacy-model and Tlaloc consumers passed |
 | Isolated Eigen 5 numerical-core build | 12/12 passed; the full dependency stack still uses Eigen 3.4 |
-| Runnable slide examples | Both C++ examples and CLI/YAML examples passed against reference data |
+| Runnable slide examples | Both C++ examples passed for complete and first-sweep-only files; CLI/YAML examples passed against reference data |
 
 The parity adapter now uses the current Python BlockIdentify/SweepReduce
 boundary. It checks LO reset identification; independent dwell arithmetic with
@@ -172,14 +173,18 @@ Its sweep example yields 177 bins × 633 channels and 633 fitted rows; its solve
 produces 256 × 633 arrays. Model accumulation 524288 and data accumulation
 2097152 give normalization 4. CLI status, fit with probe output and YAML run all
 produce expected products. Reference observation 131289 inputs remain read-only.
+The runner also creates a first-sweep-only file with a reserved second header
+slot and compiles the same displayed example. The example maps acquired
+`chan_axis.f_tone` rows instead of passing the raw header's allocated capacity;
+both one-block and two-block inputs produce the expected shapes.
 
 ```sh
 # From the C++ workspace:
-python3 kidscpp/design/probes/kidscpp_slide_examples.py
+../python/toltec_astro_dev/.venv/bin/python kidscpp/design/probes/kidscpp_slide_examples.py
 # See python/README.md for the installed-package parity command and scope.
 ```
 
-The API refactor was committed as `fd4c558`; the acquisition follow-up adds tests
+The API refactor was committed as `fd4c558`; `3de7271` adds acquisition tests
 and evidence without changing the scientific kernels.
 
 ## Performance and unchanged scientific output
@@ -202,12 +207,18 @@ and should not be conflated with this before/after API comparison.
 The later [13-process acquisition benchmark](benchmarks/acquisition-13/README.md)
 measures the actual CLI separately from a stage-instrumented installed-core
 consumer. Its input manifest and limits are explicit; it is not a complete
-13-ROACH observation.
+13-ROACH observation. Slide 24 reports median burst completion of 0.918 s / 0.779 s
+and maximum per-job peak RSS of 45.9 / 46.4 MiB for one / two workers. Three
+warm-cache bursts per setting were measured on a local 12-logical-CPU Mac. The
+one-worker stage medians are 16.5 ms for preparation (sum of four separate
+medians), 478.8 ms for fitting, and 6.0 ms for ECSV output. These are profiler
+measurements, separate from actual CLI latency. The default remains one worker;
+acquisition-host and full 13-ROACH measurements remain open.
 
 ## Presentation build and validation
 
 The shared [tooling](slides/README.md) uses Marp CLI 4.5.1, Core 5.0.2,
-beautiful-mermaid 1.1.3 and Shiki 4.0.2. The deck has 26 slides with editable
+beautiful-mermaid 1.1.3 and Shiki 4.0.2. The deck has 27 slides with editable
 Mermaid diagrams and embedded offline rendering assets.
 
 ```sh
@@ -218,13 +229,191 @@ npm run pdf -- ../kidscpp-native-reduction.md
 node kidscpp/design/probes/check_slides.mjs
 ```
 
-All 26 slides were visually reviewed at 1280×720, 1024×768 and in rendered PDF
-pages. The final edited source-tree slide was re-rendered at both browser sizes
-and in PDF. The probe checks every slide's bounds even when `SLIDES=4` limits
-screenshot recapture. It reports no bounds violations, console errors or external
+The original 26 slides were visually reviewed at 1280×720, 1024×768 and in rendered
+PDF pages. This refresh re-rendered slides 2, 12, 16, 22, 23, the new performance
+slide 24, and examples 25–27 at both browser sizes and in PDF. The final benchmark
+column labels were checked again on slide 24. The probe checks every slide's
+bounds even when `SLIDES` limits screenshot recapture. It reports no bounds
+violations, console errors or external
 requests. Arrow navigation, contents links, overview, presenter mode and deep
-links pass. The PDF contains 26 pages without unexpected page splitting.
+links pass. The PDF contains 27 pages without unexpected page splitting.
 
 Screenshots, browser reports and local example outputs are in ignored
 `design/slides/.qa/kidscpp-native-reduction/`. Headless Chrome required execution
 outside the filesystem sandbox; the offline probe uses a temporary profile.
+
+## Ordered-probe correction — October 6, 2026
+
+The current working tree supersedes the former grouping policy. BlockIdentify
+owns final probe intervals and order. SweepReduce always returns per-probe
+population standard deviations and never merges revisited frequencies. Native,
+CLI/YAML and binding settings for grouping/disabled uncertainty are removed.
+The independent fixture's hand-calculated revisit expectations are now three
+rows instead of two. Python configuration cleanup is specified in ACQ-07 for
+the separate Python session; the gate exercises mandatory uncertainty outputs.
+The fitter sorts only private paired-data storage. Revisited frequencies stay
+separate in S21; D21 uses private distinct-frequency means. The source block
+index, raw/reduced arrays and output tone order remain unchanged. Earlier test
+counts and benchmark results above describe the cited checkpoints, not a new
+performance measurement of this correction.
+The acquisition/block-data API redesign discussed afterward remains pending.
+
+Validation of this correction:
+
+- Native Release CTest: **62/62**; Python-enabled CTest: **63/63**, including
+  binding contracts. Revisited-frequency fixtures now require one-to-one probe
+  membership, order, mandatory scatter and independent channel identity.
+- Installed Python parity: **13/13**, including incremental files. Two obsolete
+  disabled-uncertainty parameterizations were removed. The adapter now calls
+  Python `BlockCreate` after `BlockIdentify`, reusing the identified tables;
+  detector I/Q reads remain guarded during both steps.
+- Reference tune 131289: all **34 sweep arrays** and **30 fit columns** match the
+  pre-correction executable exactly (`fit_seconds` excluded); **633 tones**
+  retained. Local result: `build-native/probe-contract-reference.json`.
+- Displayed C++ and CLI/YAML examples pass again for complete and first-sweep-only
+  reference files. Slides 7, 9 and 17 were rebuilt and visually inspected at
+  desktop/laptop sizes and in PDF. All 27 slide bounds, offline operation and
+  navigation checks pass, with no console errors or external requests.
+
+No new performance claim is made. Python's `compute_uncertainty` option still
+requires removal in the separate Python workspace, as described in ACQ-07.
+
+### Fitter working-data boundary
+
+The subsequent clarification permits sorting inside the fitter while preserving
+the identified probe axis and its matching raw/reduced arrays. Ascending inputs
+skip sorting; other inputs are stably sorted in private storage with I/Q and
+uncertainties kept paired. Repeated frequencies remain independent S21
+observations. Only the D21 initializer uses a temporary mean I/Q per distinct
+frequency, with equal weight for each dwell. Fewer than five distinct usable
+frequencies produces a flagged tone row, without dropping the tone.
+
+Validation after this clarification:
+
+- Native Release CTest: **65/65**; Python-enabled CTest: **66/66**; installed
+  Python parity: **13/13**.
+- Descending and shuffled inputs reproduce ascending fits exactly, with and
+  without uncertainty weights. Tests verify all input arrays remain unchanged.
+  A full block read/reduce/fit test also preserves the probe axis and raw/reduced
+  data. An independent objective calculation checks that repeated-frequency
+  observations all contribute to S21.
+- Reference tune 131289 still matches all **34 sweep arrays** and **30 fit
+  columns** exactly, excluding `fit_seconds`, with all **633 tones** retained.
+  The local result is `build-native/probe-contract-reference.json`.
+- Slides 9 and 10 were rebuilt and visually inspected at desktop/laptop sizes
+  and in PDF. All **27** slide bounds and navigation checks pass, with no console
+  errors or external requests.
+
+This adds no new performance measurement; the earlier timing evidence remains
+specific to its cited revisions.
+
+A subsequent slide consistency check removed a stale grouping sentence from
+slide 13. The HTML and PDF were rebuilt; slide 13 was visually checked at both
+browser sizes and in PDF. All 27 slide bounds and navigation checks still pass.
+The API slides continue to describe the implemented interface; the agreed
+acquisition/block-data API redesign remains pending.
+
+## Acquisition and block-data API — October 6, 2026
+
+The previously pending API redesign is now implemented in the working tree:
+
+- `ToltecAcquisition` is the opened file context. `BlockIdentify` returns
+  `BlockIndex` directly, with its completion/coverage/packet state in `.status`.
+- `read_block`/`read_blocks` returns owned `BlockData`, binding selected raw
+  arrays and identities to the original tables. `SweepReduce{}(raw)` derives
+  frequencies from the axes and always produces per-probe scatter. No caller
+  reconstructs a tone matrix or supplies selection in reducer configuration.
+- `TimestreamReduce(config)(raw, solver)` checks data kind and channel identity.
+  `SweepConfig`, `FitConfig` and `SolveConfig` replace the standalone `*Job`
+  records; YAML uses `kids.reduce/1`. The numerical/file output schemas and
+  legacy Citlali integration remain unchanged.
+- The [API reference](block-data-api.md) specifies ownership, source-generation
+  validation across refresh, explicit array-copy behavior in the Python
+  constructor, and the remaining low-level array functions.
+
+Validation:
+
+- Native Release CTest: **68/68**. Python-enabled CTest: **69/69**, including
+  ownership, conversion and shared-fixture binding tests. New native cases cover
+  selected channels, unchanged axes/status, partial dwell rejection, stale or
+  foreign index rejection (including unchanged file extent), data ownership
+  after refresh, and timestream kind/model-channel checks.
+- Installed Python parity: **13/13**, against the sibling Tolteca working tree
+  at `d2796ea` plus its in-progress edits. That peer now stores `n_sweepsteps` in
+  block rows; the adapter explicitly compares it with native
+  `sweep_coverage.expected_probes`. Shared axis fields/units and reduced arrays
+  are still checked directly. This representation difference is recorded in
+  the conformance document; full Python status/fitter/solve parity is not claimed.
+- Installed reduction, fitting and acquisition-profiler consumers build.
+  Displayed C++ sweep/solve examples run on complete and first-sweep-only tune
+  files. Displayed CLI status/fit and YAML solve examples pass.
+- The [before/after comparison](benchmarks/block-data-api/README.md) matches
+  **34 sweep arrays, 30 fit columns, and 43 solve arrays** exactly. Seven
+  alternating warm-cache invocations show median sweep **32.945 → 33.262 ms**,
+  fit **702.444 → 702.463 ms**, and solve **98.438 → 89.073 ms**. The report
+  records baseline provenance and limits; these are not acquisition-host or
+  thirteen-process measurements.
+- Slides 2–6, 9, 11, 13, 18, 22 and 25–27 were refreshed and visually inspected
+  at desktop/laptop sizes and in PDF. All 27 slide bounds, offline operation and
+  navigation checks pass, with no console errors or external requests.
+
+The Python workspace was inspected but not edited. Its optional-uncertainty
+cleanup remains for that separate session. Runtime changes are limited to
+Kidscpp; Tula and Tlaloc were not edited by this refactor.
+
+## Borrowed block views — October 6, 2026
+
+The ownership restriction described above is now removed from numerical input.
+`BlockData` remains the owning file-read result; `BlockView` supplies borrowed
+coordinates and Eigen sample views. Both sweep and timestream operations share
+one implementation through `BlockView`. No model arithmetic, output schema or
+GrPPI execution policy changed.
+
+The Python `BlockView` wrapper copies coordinate records and retains the input
+ndarray handles without copying I/Q/time. This follows nanobind's documented
+[reference-counted ndarray ownership and conversion controls](https://nanobind.readthedocs.io/en/latest/ndarray.html#passing-arrays-within-c-code),
+also checked against the locally installed headers. Dtype/layout conversions
+remain explicit. Retaining owners does not permit resizing their buffers while
+a view exists or concurrent writes during computation. `BlockData(...)` remains
+the explicit copying choice for resident arrays.
+
+Validation on `v3.x` at `3de7271` plus the current uncommitted work:
+
+- Native Release CTest: **69/69**. Python-enabled CTest: **70/70**, including
+  **27** Python contract cases. Tests verify native storage pointers, NumPy
+  shared memory including nonzero-offset slices, read-only inputs/properties,
+  owner retention and eventual release after garbage collection, empty input,
+  explicit conversion requirements, shared selection/shape validation, and
+  sequential/threaded timestream agreement between owned and borrowed inputs.
+- Installed Python parity: **13/13**, against the sibling working tree at
+  `d2796ea`. The real tune's two blocks also compare owned and borrowed sweep
+  outputs exactly. Existing NumPy/netCDF4 deprecation warnings remain.
+- Displayed C++ and CLI/YAML examples compile and run against the installed
+  native build, including the first-sweep-only tune with an unused header slot.
+- Slides 13 and 16 were rebuilt and visually inspected at desktop/laptop sizes
+  and in PDF. All 27 slide bounds, offline loading, navigation and presenter
+  checks pass, with no console errors or external requests.
+
+Logs: `/tmp/kids-block-view-native-tests.log`,
+`/tmp/kids-block-view-tests.log`, `/tmp/kids-block-view-parity.log`,
+`/tmp/kids-block-view-slide-examples.log`, and
+`/tmp/kids-block-view-slides-check.log`. This proves the borrowed-buffer and
+scientific-result contracts, not an end-to-end timing improvement. The previous
+CLI benchmark remains specific to its recorded revisions. The independent
+Tolteca implementation was not modified.
+
+## Underscore CLI options — October 6, 2026
+
+Multiword options now use underscore spelling (`--probe_output`, `--block_output`,
+`--chan_output`, `--model_params`, `--log_level`, etc.), matching the requested
+Tolteca/Tollan convention. Hyphenated forms remain explicit compatibility aliases.
+The current guides, CLI tests, native comparison scripts and slide 27 use the
+canonical names. Historical benchmark commands retain their recorded spelling.
+
+Native Release CTest passes **70/70**, Python-enabled CTest **71/71**, and installed
+Python parity **13/13**. The CLI checks exercise underscore spelling and compare
+all three ECSV axis tables byte-for-byte against the hyphenated aliases. The
+displayed C++/CLI/YAML examples compile and run; the acquisition profiling
+consumer builds against the installed API. Slide 27 was inspected at both
+browser sizes and in PDF; all 27 slide bounds, offline and navigation checks pass.
+Logs are `/tmp/kids-underscore-{native-tests,python-tests,parity,slide-examples,slides-check}.log`.

@@ -65,7 +65,7 @@ def main():
             left, right = root / f"warm-{i}.ecsv", root / f"cli-{i}.ecsv"
             subprocess.run([profile, str(source), str(left), str(root / f"warm-{i}.json"), "1"],
                            env=env, check=True, capture_output=True)
-            subprocess.run([str(args.cli.resolve()), "--log-level", "off", "fit", str(source), "-o", str(right)],
+            subprocess.run([str(args.cli.resolve()), "--log_level", "off", "fit", str(source), "-o", str(right)],
                            env=env, check=True, capture_output=True)
             same_report(left, right)
         report["profile_matches_cli"] = len(inputs)
@@ -81,7 +81,7 @@ def main():
                         stem = f"{mode}-{threads}-{repeat}-{i}"
                         output, timings = root / f"{stem}.ecsv", root / f"{stem}.json"
                         command = ([profile, str(source), str(output), str(timings), str(threads)]
-                            if mode == "profile" else [str(args.cli.resolve()), "--log-level", "off",
+                            if mode == "profile" else [str(args.cli.resolve()), "--log_level", "off",
                                 "fit", str(source), "-o", str(output), "--execution",
                                 "seq" if threads == 1 else "thr", "--threads", str(threads)])
                         log = (root / f"{stem}.log").open("wb")

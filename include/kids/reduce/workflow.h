@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <kids/reduce/block_identify.h>
 #include <kids/reduce/fit.h>
 #include <kids/reduce/output.h>
@@ -11,7 +12,7 @@ struct Execution {
   int threads{1};
   Index chunk_samples{4096};
 };
-struct SolveJob {
+struct SolveConfig {
   std::filesystem::path input, output;
   std::optional<std::filesystem::path>
       model_params_file; // absent: input header
@@ -37,10 +38,8 @@ struct SweepInput {
   double sweep_completion_fraction{0.9};
   std::optional<Index> completed_through;
   std::vector<Index> channels;
-  SweepGrouping grouping{SweepGrouping::frequency};
-  bool uncertainty{true};
 };
-struct SweepJob {
+struct SweepConfig {
   SweepInput sweep;
   std::filesystem::path output;
   std::optional<std::filesystem::path> block_output, chan_output, probe_output;
@@ -48,7 +47,7 @@ struct SweepJob {
 struct Report {
   std::size_t samples{}, channels{}, blocks{}, probes{};
 };
-struct FitJob {
+struct FitConfig {
   SweepInput sweep;
   std::filesystem::path
       output; // kids.fit/1 ECSV; empty derives input stem in CWD
@@ -66,12 +65,12 @@ struct FitJob {
                                            const TimeStreamSolver &model_params,
                                            double normalization,
                                            const Execution &execution = {});
-[[nodiscard]] Report run(const SolveJob &job);
-[[nodiscard]] Report run(const SweepJob &job);
+[[nodiscard]] Report run(const SolveConfig &config);
+[[nodiscard]] Report run(const SweepConfig &config);
 [[nodiscard]] SweepFitResult fit(const ReducedSweep &sweep,
                                  const FitOptions &options = {},
                                  const Execution &execution = {});
-[[nodiscard]] Report run(const FitJob &job);
+[[nodiscard]] Report run(const FitConfig &config);
 
 // Scientific operations may be composed in resident or standalone workflows.
 class SweepFitter {
@@ -95,9 +94,18 @@ public:
   explicit TimestreamReduce(TimestreamReduceConfig config = {})
       : config_(std::move(config)) {}
   [[nodiscard]] TimeStreamSolverResult
-  operator()(TimestreamView input, const TimeStreamSolver &solver) const {
-    return solve(input.I(), input.Q(), solver, config_.normalization,
-                 config_.execution);
+  operator()(BlockView data, const TimeStreamSolver &solver) const {
+    validate_block_data(data);
+    for (auto b : select_blocks(data.index, data.blocks))
+      if (data.index.block_table.data_kind(b) != 8)
+        throw Error(ErrorCode::selection, "TimestreamReduce requires timestream blocks");
+    if (!std::ranges::equal(data.channels, solver.model_params().channels))
+      throw Error(ErrorCode::selection, "block channels disagree with solver model channels");
+    return solve(data.i, data.q, solver, config_.normalization, config_.execution);
+  }
+  [[nodiscard]] TimeStreamSolverResult
+  operator()(const BlockData &data, const TimeStreamSolver &solver) const {
+    return (*this)(data.view(), solver);
   }
 
 private:

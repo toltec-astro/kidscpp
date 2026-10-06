@@ -2,7 +2,7 @@
 
 #include <filesystem>
 #include <kids/reduce/sweep.h>
-#include <kids/data/acquisition.h>
+#include <kids/data/block_data.h>
 #include <kids/reduce/timestream.h>
 #include <kids/reduce/fit.h>
 #include <map>
@@ -42,22 +42,33 @@ struct AcquisitionOptions {
 
 // One serial NetCDF handle per reader. Parallel numerical work takes place
 // after read(), without calling NetCDF concurrently on this handle.
-class ToltecReader {
+class ToltecAcquisition {
   public:
-    explicit ToltecReader(const std::filesystem::path &path);
-    ~ToltecReader();
-    ToltecReader(ToltecReader &&) noexcept;
-    ToltecReader &operator=(ToltecReader &&) noexcept;
+    explicit ToltecAcquisition(const std::filesystem::path &path);
+    ~ToltecAcquisition();
+    ToltecAcquisition(ToltecAcquisition &&) noexcept;
+    ToltecAcquisition &operator=(ToltecAcquisition &&) noexcept;
     [[nodiscard]] const AcquisitionInfo &info() const noexcept;
     // Reopen to observe a new extent; previously returned indexes describe the
-    // old snapshot and must not be reused. A snapshot is not a writer commit.
+    // old observed extent; identify again before reading from the refreshed file.
     void refresh();
     // Preferred workflow boundary: detect once, then derive coverage, completion
     // and packet diagnostics from exactly those block/probe tables. Reads no I/Q.
-    [[nodiscard]] reduce::IndexedAcquisition
-    inspect(const AcquisitionOptions &options = {}) const;
+    [[nodiscard]] reduce::BlockIndex
+    identify_blocks(const AcquisitionOptions &options = {}) const;
     [[nodiscard]] SampleChunk read(reduce::SampleRange range,
                                    std::span<const reduce::Index> channels = {}) const;
+    // Bind the selected data to the already identified axes. No redetection.
+    // The returned object owns its data and remains usable after close/refresh.
+    [[nodiscard]] reduce::BlockData read_blocks(
+        const reduce::BlockIndex &index,
+        std::span<const reduce::Index> blocks = {},
+        std::span<const reduce::Index> channels = {},
+        std::optional<reduce::SampleRange> samples = std::nullopt) const;
+    [[nodiscard]] reduce::BlockData read_block(
+        const reduce::BlockIndex &index, reduce::Index block,
+        std::span<const reduce::Index> channels = {},
+        std::optional<reduce::SampleRange> samples = std::nullopt) const;
     [[nodiscard]] std::vector<double> lo_hz() const;
     [[nodiscard]] std::optional<std::vector<std::uint32_t>> packet_counts() const;
     [[nodiscard]] reduce::Matrix tone_hz() const;
@@ -65,7 +76,7 @@ class ToltecReader {
     [[nodiscard]] reduce::BlockIndex
     sample_index(reduce::IndexOptions options = {},
                  std::span<const reduce::SampleRange> explicit_blocks = {}) const;
-    // Full acquisition tables, before numerical selection/grouping. Indexing
+    // Full acquisition tables, before numerical selection. Indexing
     // runs once; the reducer and all table products reuse this same result.
     [[nodiscard]] reduce::BlockIndex
     index(reduce::IndexOptions options = {},

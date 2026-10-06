@@ -76,7 +76,7 @@ def main():
         folder.mkdir()
         old = run([args.legacy, source, '--grppiex', 'seq', '-l', 'off', '-o', folder/'old.ecsv',
                    '--output_processed', folder/'old.nc'], folder/'old.log')
-        new = run([args.native, '--log-level', 'off', 'fit', source, '-o', folder/'fit.ecsv', '--processed-output', folder/'sweep.nc'], folder/'new.log')
+        new = run([args.native, '--log_level', 'off', 'fit', source, '-o', folder/'fit.ecsv', '--processed_output', folder/'sweep.nc'], folder/'new.log')
         legacy = Table.read(folder/'old.ecsv'); native = Table.read(folder/'fit.ecsv')
         with Dataset(folder/'sweep.nc') as data:
             f = np.asarray(data['frequency_hz'][:]); y = np.asarray(data['i'][:])+1j*np.asarray(data['q'][:])
@@ -120,7 +120,7 @@ def main():
             if kind == 'legacy':
                 return [args.legacy, args.benchmark_input, '--grppiex', 'seq', '-l', 'off', '-o', output]
             mode = ['--execution', 'thr', '--threads', '4'] if kind == 'native_thr4' else []
-            return [args.native, '--log-level', 'off', 'fit', args.benchmark_input, '-o', output, *mode]
+            return [args.native, '--log_level', 'off', 'fit', args.benchmark_input, '-o', output, *mode]
         for kind in ('legacy', 'native', 'native_thr4'):
             run(command(kind, kind+'-warmup'), folder/(kind+'-warmup.log'))
         for repeat in range(args.repeats):

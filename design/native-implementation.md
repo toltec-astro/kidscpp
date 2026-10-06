@@ -19,9 +19,9 @@ dated audit/validation sections below retain the history of earlier revisions.
 | `kids::reduce` | Block/axis tables, SweepReduce, model parameters and inverse solve | C++23 and Eigen >=3.4 |
 | `kids::fitting` | Per-channel model fitting and diagnostics | Reduction, Tula fitting, Ceres >=2.2 |
 | `kids::io` | TolTEC NetCDF, model-parameter ECSV, versioned products | Reduction, NetCDF C, Tula ECSV/YAML |
-| `kids::workflow` | File jobs and GrPPI chunk scheduling | I/O, fitting, Tula GrPPI and logging |
+| `kids::workflow` | File processing and GrPPI chunk scheduling | I/O, fitting, Tula GrPPI and logging |
 | `kids::kids` | Existing `KidsData`/solver/PSD integration | Existing Tula components plus the new core and I/O |
-| `kidscpp` executable | CLI11 options and strict YAML jobs | Workflow, CLI11 >=2.4 |
+| `kidscpp` executable | CLI11 options and strict YAML configuration | Workflow, CLI11 >=2.4 |
 
 The installed package accepts `COMPONENTS reduce` without discovering Tula,
 NetCDF, GrPPI, or a fitter. All installed components use C++23. The ordinary full
@@ -37,24 +37,35 @@ and expression evaluation; there is no replacement generic arithmetic layer.
 ## Processing steps and migration
 
 The canonical workflow is `BlockIdentify → SweepReduce/TimestreamReduce →
-DataProdOutput`. Identification reads the native structural index and diagnostics
-without loading I/Q, and returns `IndexedAcquisition`. `SweepReduce` consumes
-those axes and explicit arrays, returning `ReducedSweep`. `SweepFitter` produces
-`SweepFitResult.model_params`; `TimeStreamSolver` owns aligned model rows and
-reusable coefficients. `TimestreamReduce` schedules solver chunks with GrPPI.
-`DataProdOutput` publishes ECSV/NetCDF products. File jobs compose these steps;
-opening a reader and requesting `info()` performs no block identification.
+DataProdOutput`. `ToltecAcquisition(path)` owns an opened NetCDF file and exposes
+metadata. `BlockIdentify(config)(acquisition)` explicitly reads coordinates and
+returns `BlockIndex`, with tables and their completion/coverage/packet status.
+It reads no detector I/Q. `acquisition.read_block(index, block, channels)` returns
+owned `BlockData`: the original index, selected identities, sample bounds and
+matching raw I/Q/time. `read_blocks` supports explicit multi-block selection.
+`SweepReduce{}(raw)` follows those identified probes and returns `ReducedSweep`.
+Its numerical interface accepts `BlockView`; owned `BlockData` forwards through
+that view. Python can construct `BlockView` from compatible resident arrays,
+retaining their owners without copying I/Q. Coordinates and selection remain
+bound to the samples; the reduction algorithm is shared with the owning path.
+`SweepFitter` produces `SweepFitResult.model_params`; `TimeStreamSolver` owns
+aligned model rows and reusable coefficients. `TimestreamReduce(config)(raw,
+solver)` validates data kind and channel order, then uses GrPPI chunk execution.
+`DataProdOutput` publishes ECSV/NetCDF products using the index's own status.
 
-`SweepInput` contains input selection shared by `SweepJob` and `FitJob`.
-Each job owns its distinct `output` field: fitting no longer changes the meaning
-of `SweepJob.output`. `SweepView` and `TimestreamView` borrow Eigen arrays and
-share signal access through the small `S21View<Derived>` CRTP mixin. Model
-parameter and solver coefficient positions use model-local named indices.
+`SweepInput` contains standalone input selection shared by `SweepConfig` and
+`FitConfig`; `SolveConfig` describes timestream processing. These plain records
+configure file processing, with separate output paths. The CLI/YAML schema is
+`kids.reduce/1`. Reducer constructors configure behavior; block/channel selection
+belongs to the data passed to the call. There is no `SweepReduceConfig` because
+sweep means and population scatter have no optional policy. The array-level
+`solve_into`/`solve_timestream` functions remain available for resident data.
+`SweepView` and `TimestreamView` retain their small `S21View<Derived>` CRTP mixin.
 
 The CMake numerical component is now `reduce`, exported as `kids::reduce`.
-The optional `kids::workflow` target supplies file jobs and GrPPI operations,
+The optional `kids::workflow` target supplies file processing and GrPPI operations,
 all in the `kids::reduce` API namespace. Legacy Citlali headers and `kids::kids`
-remain available. CLI `--model-params*` and YAML `model_params` are canonical;
+remain available. CLI `--model_params*` and YAML `model_params` are canonical;
 old `--calibration*` and YAML `calibration` are accepted input aliases. Supplying
 both YAML forms is an error. Existing serialized NetCDF names, flag bits and
 `kids.reduction/1` remain unchanged.
@@ -75,22 +86,19 @@ owning matrices are row major, with sample/bin first and channel second.
    have no blocks or probes. All sample spans are absolute and half open;
    `sample_origin` permits indexing a caller-provided subarray without losing
    acquisition coordinates. Block and within-block step IDs are zero based.
-2. `SweepReduceConfig` selects blocks and channels and chooses frequency or
-   dwell grouping. Empty numerical selections mean all supplied blocks/channels;
-   file jobs retain the latest-completed-block default. Channel identities must
-   be unique, nonnegative and present. Frequency grouping coalesces equal LO
-   within a block, ordered by LO; dwell grouping preserves recorded probe order.
-   The step constructs its private grouping and column mapping at invocation.
-3. `SweepReduce(config)(i,q,index,input_channels,tone_hz,lo_center_hz,sample_window)` consumes
-   a sample window covering all selected bins (default: the whole indexed
-   interval) and the input-channel layout. Tones are **baseband Hz** with shape
-   `(input block,input channel)`; the adapter projects acquired header slots to
-   this shape, allowing unused reserved slots. It returns `(bin,selected channel)` arrays, so
-   blocks need not have equal numbers of steps. Frequency is evaluated as
-   `(tone + center) + (lo - center)`. Means and two-pass population standard
-   deviations use Eigen reductions (`ddof=0`); NaN/Inf propagate normally rather
-   than being silently dropped. Finite I and Q counts are separate; `acquired`
-   counts all samples. Uncertainty-disabled results have empty stddev matrices.
+2. `read_block`/`read_blocks` selects blocks and channels before reduction.
+   Empty selections mean all supplied blocks/channels; standalone processing
+   retains the latest-completed-sweep default. Block selections must follow
+   acquisition order; channel selections preserve caller order. BlockIdentify's
+   probe intervals and order are final, including revisited frequencies.
+3. `SweepReduce{}(block_data)` returns one `(probe, selected channel)` row per
+   identified dwell, with legacy serialized dimension name `bin`. The data must
+   cover every selected probe completely. Frequency comes directly from
+   `chan_axis.f_chan + probe_axis.f_sweep`, equivalent to `(tone + center) +
+   (lo - center)`. Callers never reconstruct a tone matrix. Means and two-pass
+   population standard deviations use Eigen reductions (`ddof=0`); NaN/Inf
+   propagate normally. Finite I and Q counts are separate; `acquired` counts
+   all samples. Both standard-deviation matrices are always present.
 4. `TimeStreamSolver(model_params, channels)` aligns by identity and owns
    immutable copies of selected model fields and precomputed coefficients.
    Parameters are named `fp,Qr,Qc,fr,A,normI,normQ,slopeI,slopeQ,interceptI,interceptQ`.
@@ -116,12 +124,12 @@ owning matrices are row major, with sample/bin first and channel second.
    Inputs/output/workspace must not overlap; the workspace can be reused.
 
 Normalization derived from accumulation lengths uses floating-point division.
-The CLI requires calibration accumulation metadata, `--model-params-accumlen`,
+The CLI requires calibration accumulation metadata, `--model_params_accumlen`,
 or `--normalization`. Historical header models commonly require the caller to
 specify 524288; that number is **not** a native default. Historical already-scaled
 observations require the caller to supply the applicable divisor explicitly.
 One solver is valid for one channel configuration; each call supplies its scalar
-normalization. Split changing configurations/calibrations into separate jobs;
+normalization. Split changing configurations/calibrations into separate reductions;
 per-channel normalization and mixed-source provenance are not implemented yet.
 
 ## Eigen indexing and columnar axes
@@ -203,20 +211,20 @@ Timestream indexing currently scans the complete LO vector, so interior changes
 cannot be hidden by equal endpoints. This costs an additional O(n_samples) LO
 read/allocation; detector I/Q remains chunked. A chunked LO indexer is a future
 optimization. Header tone blocks are separate from calibration blocks: a
-multiblock timestream tone header requires `--tone-block` (YAML `tone_block`).
+multiblock timestream tone header requires `--tone_block` (YAML `tone_block`).
 Sweep headers must provide at least one slot per detected/explicit block;
 unused reserved slots do not count as acquired blocks.
 
 ## CLI and formats
 
 ```sh
-kidscpp solve timestream.nc -o solved.nc --model-params header \
-  --model-params-accumlen 524288 --execution seq --chunk-samples 4096
-kidscpp solve timestream.nc -o solved.nc --model-params models.ecsv \
-  --channels 5,2,9 --execution thr --threads 2 --chunk-samples 4096
-kidscpp sweep tune.nc -o reduced.nc --block-output blocks.ecsv \
-  --chan-output chans.ecsv --probe-output probes.ecsv
-kidscpp run job.yaml
+kidscpp solve timestream.nc -o solved.nc --model_params header \
+  --model_params_accumlen 524288 --execution seq --chunk_samples 4096
+kidscpp solve timestream.nc -o solved.nc --model_params models.ecsv \
+  --channels 5,2,9 --execution thr --threads 2 --chunk_samples 4096
+kidscpp sweep tune.nc -o reduced.nc --block_output blocks.ecsv \
+  --chan_output chans.ecsv --probe_output probes.ecsv
+kidscpp run reduce.yaml
 ```
 
 The `fit` command is specified in [fitting.md](fitting.md). Sequential execution defaults to one thread per
@@ -227,11 +235,11 @@ detector rows per batch, plus outputs, numerical workspace and the LO axis descr
 loads the contiguous sample window covering selected sweep bins. There is no
 cross-process daemon or global thread pool.
 
-Example solve job (unknown or duplicate keys are errors; paths are relative to
+Example solve configuration (unknown or duplicate keys are errors; paths are relative to
 the YAML file, not the launch directory):
 
 ```yaml
-schema: kids.job/1
+schema: kids.reduce/1
 operation: solve
 input: timestream.nc
 output: solved.nc
@@ -257,28 +265,30 @@ For header calibration, optional `block` is required if multiple model blocks
 exist. A supplied accumulation length that contradicts metadata is rejected.
 An explicit top-level `normalization` bypasses accumulation-ratio inference.
 
-A sweep job uses `operation: sweep`, optional `selection: {channels: [...],
+A sweep configuration uses `operation: sweep`, optional `selection: {channels: [...],
 blocks: [...]}` (or `all_blocks: true` instead of `blocks`), optional selection
 keys `rolling`, `completed_through`, `accept_sweep_heuristic`, and
-`sweep_completion_fraction`, and a `sweep` section with `split_resets`, `grouping`,
-`uncertainty`, `probe_output`, and optional `block_ranges: [[0,1770],[1770,3540]]`.
+`sweep_completion_fraction`, and a `sweep` section with `split_resets`,
+`probe_output`, and optional `block_ranges: [[0,1770],[1770,3540]]`. Removed
+`grouping` and `uncertainty` settings are rejected, as are the former CLI
+`--grouping` and `--no-uncertainty` options.
 Explicit boundaries partition the entire file. Only the selected blocks are
 reduced; the product retains the full acquisition index. The CLI/workflow
 default selects the latest completed sweep, using the acquisition controller's
 post-block invocation as confirmation that the tail has finished. `--rolling`
 withholds that confirmation: a successor closes earlier blocks, while the tail
 remains ongoing until the caller confirms an exclusive block boundary with
-`--completed-through N`. No completed sweep means no published output.
-The array-level `SweepReduceConfig.blocks` still accepts explicit block selections.
-`--all-blocks` selects all acquired sweeps, including ongoing ones; explicit
+`--completed_through N`. No completed sweep means no published output.
+The block-data API accepts explicit block selections when reading the data.
+`--all_blocks` selects all acquired sweeps, including ongoing ones; explicit
 `--blocks` likewise overrides automatic completion-based selection.
 The declared `NumSweepSteps` and `NumSamplesPerSweepStep` describe nominal coverage:
 expected probe count and at least the declared repetitions per probe. Short
 coverage generates a warning but does not undo lifecycle completion. The 90%
 received/expected-sample heuristic is retained as `likely_complete`, evaluated
-per detected block to tolerate distributed losses. `--accept-sweep-heuristic`
+per detected block to tolerate distributed losses. `--accept_sweep_heuristic`
 allows this estimate to select a rolling tail, labelled with completion source
-`sample_coverage_heuristic`. `--sweep-completion-fraction` sets its threshold
+`sample_coverage_heuristic`. `--sweep_completion_fraction` sets its threshold
 (default 0.9). Explicit caller/next-block evidence takes precedence. The heuristic
 is useful acquisition policy; it is not a producer commit marker.
 
@@ -297,7 +307,7 @@ and are classified during preparation. Optional `flag` must be an integral,
 nonnegative uint32 value; `f_out` honors frequency units. Other additional
 columns are ignored. Accumulation
 metadata may be `accumlen` or `Header.Toltec.AccumLen` in a mapping or ordered map.
-Legacy reports without a channel identity column require `--model-params-order input`, matching
+Legacy reports without a channel identity column require `--model_params_order input`, matching
 **all original input channels** before selection. There is no ASCII fallback.
 
 TolTEC input reads numeric variables through NetCDF with scalar `scale_factor`,
@@ -319,10 +329,10 @@ optional axis tables are independently published, not a multi-file transaction.
 This new product schema is distinct from the existing Citlali-compatible writer.
 
 CLI diagnostics use Tula/spdlog on stderr with timestamps and process IDs, so
-thirteen processes can be distinguished. `kidscpp --log-level debug solve ...`
-adds chunk boundaries; `--log-level off` suppresses diagnostics. The stdout
+thirteen processes can be distinguished. `kidscpp --log_level debug solve ...`
+adds chunk boundaries; `--log_level off` suppresses diagnostics. The stdout
 completion summary remains concise. Libraries use the caller's logger without
-reconfiguring global logging. Jobs report input, calibration/normalization,
+reconfiguring global logging. File drivers report input, calibration/normalization,
 execution settings, table counts, output paths and elapsed time.
 
 ## Existing solver migration
@@ -336,7 +346,7 @@ input. Existing model/data-kind specializations remain. Intentional changes:
 - Positional ECSV requires `calibration_order: input`.
 - Supply `normalization`, calibration metadata, or `calibration_accumlen`.
   Normalization accepts integer/double values and no longer uses integer division.
-- The old reader rejects ambiguous tone/model blocks; use `io::ToltecReader`
+- The old reader rejects ambiguous tone/model blocks; use `io::ToltecAcquisition`
   when selecting a block explicitly.
 - Solver results own metadata/axes without an I/Q copy; invalid samples have
   flags, and short legacy NetCDF strings are padded safely.
@@ -626,7 +636,7 @@ the tail probe remains ongoing. Optional per-block `SweepExpectation` values
 produce independent coverage diagnostics; accepting the estimate records inferred
 completion explicitly instead of presenting it as caller confirmation.
 
-`ToltecReader::sample_index()` reads only the record coordinates needed for block
+`ToltecAcquisition::sample_index()` reads only the record coordinates needed for block
 and probe detection. It does not read tone/model payloads, so empty files and
 many mixed blocks can be inspected even when the reserved tone slots are empty
 or fewer than the block count. The adapter recognizes the current writer's three
@@ -638,43 +648,40 @@ records alone. Full channel-axis projection still follows the legacy header-slot
 layout. Supporting arbitrary future mixed-block reductions additionally requires
 an explicit mapping from each block to its tone/calibration configuration.
 
-The preferred workflow entry point is now `ToltecReader::inspect()`, which
-returns `IndexedAcquisition { index, status }`. `AcquisitionOptions` combines
-indexing options, optional explicit block ranges/tone selection, completion
-evidence, and `include_channel_axis`. The default includes channel axes;
-`include_channel_axis=false` supports status inspection without loading tone or
-model payloads. Both modes include available packet checks and neither reads
-detector I/Q. The CLI status and sweep workflows use this combined boundary.
-The lower-level methods remain available for numerical and specialized callers.
+The workflow entry point is `BlockIdentify(config)(acquisition)`, returning
+`BlockIndex` with `.status`. `BlockIdentifyConfig` combines indexing options,
+explicit block ranges/tone selection, completion evidence and
+`include_channel_axis`. Its status-only mode reads neither tone/model payloads
+nor detector I/Q. The lower-level coordinate and status methods remain available.
 
 ```cpp
-kids::io::ToltecReader reader(path);
-const auto acquisition = reader.inspect({
-    .completion = {.last_block_complete = true}}); // post-block controller invocation
-const auto &axes = acquisition.index;
-const auto &checks = acquisition.status;
-// Select using checks; build a plan from axes; reuse them for product metadata.
+kids::io::ToltecAcquisition acquisition(path);
+const auto index = kids::reduce::BlockIdentify(
+    {.completion = {.last_block_complete = true}})(acquisition);
+const auto block = index.status.last_complete_block.value();
+const auto raw = acquisition.read_block(index, block);
+const auto sweep = kids::reduce::SweepReduce{}(raw);
 ```
 
-The reader freezes its observed record extent on construction. `refresh()` reopens
-the file and observes a new extent. All indexes and references from the previous
-snapshot must be discarded after refresh, including when a replacement file has
-the same extent. LO/type prefix reads and detector slice reads stay within the
-frozen extent. Sweep reduction reads only the contiguous sample window covering
-its selected bins, so reducing a completed block does not load the ongoing tail's
-I/Q. Channel count/order and full acquisition axis-table exports remain intact.
+The opened acquisition freezes its observed record extent. `refresh()` reopens
+it; identify again before reading further data. Process-local generation checks
+reject an index from another handle or an earlier refresh, even with unchanged
+path and extent. Already returned indexes and raw/reduced data remain owned,
+valid records of the earlier observation. Raw `read(range)` remains available
+for specialized array callers, but does not attach axes. Full input axis tables
+survive block/channel selection. See [the block-data API](block-data-api.md).
 
 ```console
 # Inspect a rolling snapshot; an unconfirmed last block stays ongoing.
 kidscpp status tune.nc
 # The controller confirms the currently observed tail has finished.
-kidscpp status tune.nc --last-block-complete
+kidscpp status tune.nc --last_block_complete
 # Existing acquisition subprocess behavior: reduce the finished last sweep.
 kidscpp sweep tune.nc -o after-sweep.nc
 # During acquisition, reduce the latest confirmed/preceded sweep only.
 kidscpp sweep tune.nc -o rolling.nc --rolling
 # A controller can supply a specific exclusive completed block boundary.
-kidscpp sweep tune.nc -o confirmed.nc --rolling --completed-through 1770
+kidscpp sweep tune.nc -o confirmed.nc --rolling --completed_through 1770
 ```
 
 `status` writes a single `kids.acquisition-status/1` YAML document to stdout,
@@ -765,7 +772,7 @@ not zero loss. Received data are never padded, deduplicated, or reordered by
 this check.
 
 `status` reports the coverage estimate and packet checks automatically.
-`sweep --rolling --accept-sweep-heuristic` accepts the default 90% estimate for
+`sweep --rolling --accept_sweep_heuristic` accepts the default 90% estimate for
 selection; YAML uses `selection: {rolling: true, accept_sweep_heuristic: true}`.
 Post-block acquisition invocation still supplies the stronger caller completion
 evidence. Every workflow sweep product stores the same status document in its
@@ -788,7 +795,7 @@ with no unexpected failures (`build-native/legacy-packet-check-20261005/report.j
 
 The implementation was checked against ACQ-01 through ACQ-09 of
 [the normative acquisition specification](cross-language-conformance.md).
-This audit added six regression tests and the combined `ToltecReader::inspect()`
+This audit added six regression tests and the combined `ToltecAcquisition::inspect()`
 entry point. The CLI status and sweep workflows now obtain the tables and their
 diagnostics together and reuse them for selection and persisted products.
 

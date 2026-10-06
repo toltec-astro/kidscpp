@@ -1,3 +1,4 @@
+#include "block_data_fixture.h"
 #include <gtest/gtest.h>
 #include <array>
 #include <kids/data/acquisition.h>
@@ -174,9 +175,8 @@ TEST(Conformance, BlockIndexStatusAndPacketCases) {
             }
         }
         if (const auto s = test["reduction"]) {
-            kr::SweepReduce reduce({.channels = s["selected_channels"].as<std::vector<kr::Index>>()});
-            const auto result = reduce(matrix(s["i"]), matrix(s["q"]), index, s["channels"].as<std::vector<kr::Index>>(),
-                                                 matrix(s["tone_hz"]), test["lo_center_hz"].as<double>(100));
+            kr::SweepReduce reduce;
+            const auto result = reduce(fixture_data(index, matrix(s["i"]), matrix(s["q"]), s["channels"].as<std::vector<kr::Index>>(), matrix(s["tone_hz"]), test["lo_center_hz"].as<double>(100), s["selected_channels"].as<std::vector<kr::Index>>()));
             const auto e = s["expected"];
             match(result.i, matrix(e["i"]));
             match(result.q, matrix(e["q"]));
@@ -217,9 +217,9 @@ TEST(Conformance, IndependentSweepAndSolveCases) {
         EXPECT_EQ(p.samples.end, e[3].as<kr::Index>());
         EXPECT_DOUBLE_EQ(p.f_lo, e[4].as<double>());
     }
-    kr::SweepReduce reduce({.channels = s["selected_channels"].as<std::vector<kr::Index>>()});
-    auto result = reduce(matrix(s["i"]), matrix(s["q"]), index, s["channels"].as<std::vector<kr::Index>>(), matrix(s["tone_hz"]),
-                                   s["lo_center_hz"].as<double>());
+    kr::SweepReduce reduce;
+    auto result = reduce(fixture_data(index, matrix(s["i"]), matrix(s["q"]), s["channels"].as<std::vector<kr::Index>>(), matrix(s["tone_hz"]),
+                                   s["lo_center_hz"].as<double>(), s["selected_channels"].as<std::vector<kr::Index>>()));
     for (std::size_t b = 0; b < result.bins.size(); ++b) {
         EXPECT_EQ(result.bins[b].probes, expected["bin_probes"][b].as<std::vector<kr::Index>>());
     }

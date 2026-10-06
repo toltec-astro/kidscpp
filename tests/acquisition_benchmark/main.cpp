@@ -20,27 +20,23 @@ int main(int argc, char **argv) {
         };
         const auto threads = std::stoi(argv[4]);
         kr::Execution execution{threads == 1 ? "seq" : "thr", threads};
-        kids::io::ToltecReader input(argv[1]);
+        kids::io::ToltecAcquisition input(argv[1]);
         const auto &info = input.info();
         record("open_metadata");
-        const auto snapshot = kr::BlockIdentify({.completion = {.last_block_complete = true}})(input);
-        if (!snapshot.status.last_complete_block) throw std::runtime_error("no completed block");
-        const auto block = *snapshot.status.last_complete_block;
-        const auto &index = snapshot.index;
+        const auto index = kr::BlockIdentify({.completion = {.last_block_complete = true}})(input);
+        if (!index.status.last_complete_block) throw std::runtime_error("no completed block");
+        const auto block = *index.status.last_complete_block;
         const auto window = index.block_table[block].samples;
-        const Eigen::Map<const kr::Matrix> tones(index.chan_axis.f_tone.data(),
-                                                index.block_table.size(), info.channels.size());
         record("identify");
-        const auto samples = input.read(window);
+        const auto samples = input.read_block(index, block);
         record("read_iq_time");
-        const auto sweep = kr::SweepReduce({.blocks = {block}})(
-            samples.i, samples.q, index, info.channels, tones, info.lo_center_hz, window);
+        const auto sweep = kr::SweepReduce{}(samples);
         record("sweep_reduce");
         auto fitted = kr::SweepFitter({}, execution)(sweep);
         fitted.model_params.accumlen = info.accumlen;
         fitted.model_params.source = info.source;
         record("fit");
-        kr::DataProdOutput({.output = argv[2]})(info, fitted, {}, snapshot.status, index);
+        kr::DataProdOutput({.output = argv[2]})(info, fitted, {}, index);
         record("output");
         seconds["total_in_main"] = std::chrono::duration<double>(checkpoint - start).count();
         std::ofstream report(argv[3]);

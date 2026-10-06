@@ -1,5 +1,6 @@
 """Compile the displayed C++ and run the displayed CLI/YAML examples.
 
+Run with the Tolteca Python environment (NumPy and netCDF4).
 Uses the existing native installation and its recorded dependency paths. Writes
 only temporary products and ignored design/slides/.qa/ records.
 """
@@ -9,6 +10,7 @@ import os
 import re
 import subprocess
 import tempfile
+import sys
 
 DESIGN = Path(__file__).resolve().parents[1]
 REPO = DESIGN.parent
@@ -20,6 +22,9 @@ KIDS = REPO / 'build-native/kidscpp'
 DATA = WORKSPACE / 'tolteca_test_data/data_lmt/toltec/tcs/toltec0'
 TUNE = DATA / 'toltec0_131289_000_0001_2025_03_19_12_24_21_tune.nc'
 TIME = DATA / 'toltec0_131289_000_0002_2025_03_19_12_25_40.nc'
+sys.path.insert(0, str(REPO / 'tests/conformance'))
+from tune_acquisition import create_empty, append_rows
+
 text = DECK.read_text()
 sections = {m[1]: m[2] for m in re.finditer(r'^# ([^\n]+)\n(.*?)(?=^---\s*$|\Z)', text, re.M | re.S)}
 
@@ -45,12 +50,12 @@ namespace ki = kids::io;
 namespace kr = kids::reduce;
 namespace kw = kids::reduce;
 int main(int argc, char** argv) {
-    assert(argc == 3);
-    const auto tune = argv[1];
-    const auto timestream = argv[2];
+    assert(argc == 4);
+    const std::filesystem::path tune_path = argv[1];
+    const std::filesystem::path timestream_path = argv[2];
     {
 '''+snippet('Native sweep reduction API','cpp')+'''
-    assert(snapshot.index.block_table.size() == 2);
+    assert(index.block_table.size() == std::stoi(argv[3]));
     assert(sweep.i.rows() == 177 && sweep.i.cols() == 633);
     assert(fitted.model_params.channels.size() == 633);
     assert(fitted.model_params.parameters.cols() == fitted.model_params.model.parameters.size());
@@ -78,18 +83,23 @@ for key in ['CMAKE_PREFIX_PATH','CMAKE_CXX_COMPILER','kidscpp_DIR','tula_DIR']:
     if value: args.append('-D'+key+'='+value[1])
 (QA/'cpp-configure.log').write_text(run(args))
 (QA/'cpp-build.log').write_text(run(['cmake','--build',str(cpp/'build'),'-j4']))
-cpp_result = run([str(cpp/'build/slide_examples'),str(TUNE),str(TIME)])
+cpp_result = run([str(cpp/'build/slide_examples'),str(TUNE),str(TIME),'2'])
+with tempfile.TemporaryDirectory(prefix='kidscpp-first-sweep-slide-') as directory:
+    first = Path(directory) / TUNE.name
+    create_empty(TUNE, first)
+    append_rows(TUNE, first, range(1770), populated_slots=1)
+    first_result = run([str(cpp/'build/slide_examples'),str(first),str(TIME),'1'])
 with tempfile.TemporaryDirectory(prefix='kidscpp-cli-slide-') as directory:
     d = Path(directory)
     (d/'tune.nc').symlink_to(TUNE)
     (d/'timestream.nc').symlink_to(TIME)
-    (d/'solve.yaml').write_text(snippet('Standalone CLI and YAML jobs','yaml')+'\n')
+    (d/'solve.yaml').write_text(snippet('Standalone CLI and YAML configuration','yaml')+'\n')
     env = dict(os.environ, PATH=str(KIDS.parent)+os.pathsep+os.environ.get('PATH',''))
-    cli = run(['sh','-eu','-c',snippet('Standalone CLI and YAML jobs','sh')],cwd=d,env=env)
+    cli = run(['sh','-eu','-c',snippet('Standalone CLI and YAML configuration','sh')],cwd=d,env=env)
     for name in ['tune.ecsv','probes.ecsv','solved.nc']:
         assert (d/name).is_file(), name
     (QA/'cli-examples.log').write_text(cli)
-report = {'cpp': cpp_result.strip(), 'cli': 'status, fit and YAML solve passed',
+report = {'cpp': cpp_result.strip(), 'first_block_with_spare_header': first_result.strip(), 'cli': 'status, fit and YAML solve passed',
           'inputs': [str(TUNE), str(TIME)], 'configuration': {'calibration_accumlen':524288, 'data_accumlen':2097152, 'normalization':4}}
 (QA/'example-results.json').write_text(json.dumps(report,indent=2)+'\n')
 print(json.dumps(report,indent=2))

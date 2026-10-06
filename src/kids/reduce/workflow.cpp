@@ -48,10 +48,10 @@ void output_path(const std::filesystem::path &path) {
                 "output directory does not exist: " + parent.string());
   }
 }
-template <class Job> void check_outputs(const Job &job) {
+template <class Config> void check_outputs(const Config &config) {
   std::set<std::filesystem::path> paths;
-  for (const auto &path : {std::optional{job.output}, job.block_output,
-                           job.chan_output, job.probe_output}) {
+  for (const auto &path : {std::optional{config.output}, config.block_output,
+                           config.chan_output, config.probe_output}) {
     if (path) {
       output_path(*path);
       if (!paths.insert(std::filesystem::weakly_canonical(*path)).second) {
@@ -60,13 +60,13 @@ template <class Job> void check_outputs(const Job &job) {
     }
   }
 }
-template <class Job>
-void write_tables(const Job &job, const io::AcquisitionInfo &info,
+template <class Config>
+void write_tables(const Config &config, const io::AcquisitionInfo &info,
                   const BlockIndex &index) {
   for (const auto &[path, table] :
-       {std::pair{job.block_output, io::AxisTable::block},
-        {job.chan_output, io::AxisTable::chan},
-        {job.probe_output, io::AxisTable::probe}}) {
+       {std::pair{config.block_output, io::AxisTable::block},
+        {config.chan_output, io::AxisTable::chan},
+        {config.probe_output, io::AxisTable::probe}}) {
     if (path) {
       io::write_axis_ecsv(*path, info, index, table);
       spdlog::info("wrote axis table {}", path->string());
@@ -84,18 +84,16 @@ void DataProdOutput::axes(const io::AcquisitionInfo &info,
   write_tables(config_, info, index);
 }
 void DataProdOutput::operator()(const io::AcquisitionInfo &info,
-                                const ReducedSweep &data,
-                                const AcquisitionStatus &status) const {
-  io::write_sweep(config_.output, info, data, &status);
+                                const ReducedSweep &data) const {
+  io::write_sweep(config_.output, info, data, &data.index.status);
   axes(info, data.index);
 }
 void DataProdOutput::operator()(const io::AcquisitionInfo &info,
                                 const SweepFitResult &data,
                                 const FitOptions &options,
-                                const AcquisitionStatus &status,
                                 const BlockIndex &index) const {
   axes(info, index);
-  io::write_fit_ecsv(config_.output, info, data, options, status);
+  io::write_fit_ecsv(config_.output, info, data, options, index.status);
 }
 io::TimeStreamWriter DataProdOutput::timestream(const io::AcquisitionInfo &info,
                                                 const TimeStreamSolver &solver,
@@ -126,9 +124,9 @@ TimeStreamSolverResult solve(Samples i, Samples q, const TimeStreamSolver &cal,
     start = end;
   }
   std::vector<std::exception_ptr> errors(chunks.size());
-  std::vector<std::size_t> jobs(chunks.size()), done(chunks.size());
-  std::iota(jobs.begin(), jobs.end(), 0);
-  grppi::map(ex, jobs, done, [&](std::size_t index) {
+  std::vector<std::size_t> indices(chunks.size()), done(chunks.size());
+  std::iota(indices.begin(), indices.end(), 0);
+  grppi::map(ex, indices, done, [&](std::size_t index) {
     try {
       const auto range = chunks[index];
       SolveWorkspace w;
@@ -150,45 +148,45 @@ TimeStreamSolverResult solve(Samples i, Samples q, const TimeStreamSolver &cal,
   return out;
 }
 
-Report run(const SolveJob &job) {
+Report run(const SolveConfig &config) {
   tula::logging::scoped_timeit timing("timestream reduction");
-  spdlog::info("reading {}", job.input.string());
-  (void)policy(job.execution);
-  check_outputs(job);
-  if (job.model_params_file && job.model_params_block) {
+  spdlog::info("reading {}", config.input.string());
+  (void)policy(config.execution);
+  check_outputs(config);
+  if (config.model_params_file && config.model_params_block) {
     throw Error(ErrorCode::input,
                 "model_params block applies only to the header");
   }
-  if (!job.model_params_file && job.positional_model_params) {
+  if (!config.model_params_file && config.positional_model_params) {
     throw Error(ErrorCode::input, "positional alignment applies only to ECSV");
   }
-  io::ToltecReader input(job.input);
-  const auto &info = input.info();
+  io::ToltecAcquisition acquisition(config.input);
+  const auto &info = acquisition.info();
   if (info.obs_type >= 2) {
     throw Error(ErrorCode::input,
                 "solve requires a timestream; use sweep for sweep preparation");
   }
-  auto channels = job.channels.empty() ? info.channels : job.channels;
+  auto channels = config.channels.empty() ? info.channels : config.channels;
   (void)select_channels(info.channels, channels);
-  auto range = job.samples.value_or(SampleRange{0, info.samples});
+  auto range = config.samples.value_or(SampleRange{0, info.samples});
   if (range.begin < 0 || range.end < range.begin || range.end > info.samples) {
     throw Error(ErrorCode::selection, "sample range is outside input");
   }
-  auto model_params = job.model_params_file
+  auto model_params = config.model_params_file
                           ? io::read_model_params_ecsv(
-                                *job.model_params_file,
-                                job.positional_model_params
+                                *config.model_params_file,
+                                config.positional_model_params
                                     ? std::span<const Index>{info.channels}
                                     : std::span<const Index>{})
-                          : input.model_params_table(job.model_params_block);
-  if (job.model_params_accumlen) {
+                          : acquisition.model_params_table(config.model_params_block);
+  if (config.model_params_accumlen) {
     if (model_params.accumlen &&
-        *model_params.accumlen != *job.model_params_accumlen) {
+        *model_params.accumlen != *config.model_params_accumlen) {
       throw Error(
           ErrorCode::normalization,
           "supplied accumulation length conflicts with model_params metadata");
     }
-    model_params.accumlen = job.model_params_accumlen;
+    model_params.accumlen = config.model_params_accumlen;
   }
   auto prepared = TimeStreamSolver(model_params, channels);
   const auto unusable =
@@ -199,8 +197,8 @@ Report run(const SolveJob &job) {
     spdlog::warn("retaining {} unusable model_params channels as flagged NaN",
                  unusable);
   double norm;
-  if (job.normalization) {
-    norm = *job.normalization;
+  if (config.normalization) {
+    norm = *config.normalization;
   } else {
     if (!info.accumlen || !model_params.accumlen) {
       throw Error(ErrorCode::normalization,
@@ -210,34 +208,33 @@ Report run(const SolveJob &job) {
     }
     norm = iq_normalization(*info.accumlen, *model_params.accumlen);
   }
-  const auto acquisition = BlockIdentify({.tone_block = job.tone_block})(input);
-  const auto &index = acquisition.index;
+  const auto index = BlockIdentify({.tone_block = config.tone_block})(acquisition);
   spdlog::info("model_params={} normalization={} execution={} threads={}",
-               model_params.source, norm, job.execution.mode,
-               job.execution.threads);
+               model_params.source, norm, config.execution.mode,
+               config.execution.threads);
   spdlog::info("indexed {} blocks, {} probes, {} channel entries",
                index.block_table.size(), index.probe_axis.size(),
                index.chan_axis.size());
   DataProdOutput products(
-      {job.output, job.block_output, job.chan_output, job.probe_output});
+      {config.output, config.block_output, config.chan_output, config.probe_output});
   auto output = products.timestream(info, prepared, range, norm, index);
-  if (job.execution.chunk_samples >
-      std::numeric_limits<Index>::max() / job.execution.threads) {
+  if (config.execution.chunk_samples >
+      std::numeric_limits<Index>::max() / config.execution.threads) {
     throw Error(ErrorCode::input, "execution batch size overflows");
   }
-  const auto batch = job.execution.chunk_samples * job.execution.threads;
+  const auto batch = config.execution.chunk_samples * config.execution.threads;
   for (auto start = range.begin; start < range.end;) {
     const auto stop = start + std::min(batch, range.end - start);
-    auto data = input.read({start, stop}, channels);
+    auto data = acquisition.read_blocks(index, {}, channels, SampleRange{start, stop});
     auto result =
-        TimestreamReduce({norm, job.execution})({data.i, data.q}, prepared);
+        TimestreamReduce({norm, config.execution})(data, prepared);
     output.append(start, result, data.time);
     spdlog::debug("solved samples [{}, {})", start, stop);
     start = stop;
   }
   output.finish();
   products.axes(info, index);
-  spdlog::info("wrote solved timestream {}", job.output.string());
+  spdlog::info("wrote solved timestream {}", config.output.string());
   return {static_cast<std::size_t>(range.size()), channels.size(),
           static_cast<std::size_t>(index.block_table.size()),
           static_cast<std::size_t>(index.probe_axis.size())};
@@ -247,45 +244,43 @@ namespace {
 struct SweepPreparation {
   io::AcquisitionInfo info;
   ReducedSweep reduced;
-  AcquisitionStatus status;
   Index samples_read;
 };
-SweepPreparation prepare_sweep_job(const SweepInput &job) {
-  spdlog::info("reading {}", job.input.string());
-  if (job.indexing.sample_origin != 0) {
+SweepPreparation prepare_sweep(const SweepInput &config) {
+  spdlog::info("reading {}", config.input.string());
+  if (config.indexing.sample_origin != 0) {
     throw Error(ErrorCode::selection,
                 "file sweep indexing starts at sample zero");
   }
-  io::ToltecReader input(job.input);
-  const auto &info = input.info();
-  const auto acquisition = BlockIdentify(
-      {.indexing = job.indexing,
-       .explicit_blocks = job.explicit_blocks,
+  io::ToltecAcquisition acquisition(config.input);
+  const auto &info = acquisition.info();
+  const auto index = BlockIdentify(
+      {.indexing = config.indexing,
+       .explicit_blocks = config.explicit_blocks,
        .completion = {
-           job.completed_through, !job.rolling && !job.completed_through,
-           job.accept_sweep_heuristic, job.sweep_completion_fraction}})(input);
-  const auto &index = acquisition.index;
-  const auto &status = acquisition.status;
+           config.completed_through, !config.rolling && !config.completed_through,
+           config.accept_sweep_heuristic, config.sweep_completion_fraction}})(acquisition);
+  const auto &status = index.status;
   spdlog::info("indexed {} blocks, {} probes, {} channel entries",
                index.block_table.size(), index.probe_axis.size(),
                index.chan_axis.size());
-  if (job.all_blocks && !job.blocks.empty())
+  if (config.all_blocks && !config.blocks.empty())
     throw Error(ErrorCode::selection,
                 "all_blocks and explicit blocks are mutually exclusive");
-  auto blocks = job.blocks;
+  auto blocks = config.blocks;
   if (blocks.empty()) {
     for (const auto &block : status.blocks) {
       if (!(block.data_kind & 7))
         continue;
-      if (job.all_blocks)
+      if (config.all_blocks)
         blocks.push_back(block.block);
       else if (block.complete())
         blocks = {block.block};
     }
     if (blocks.empty())
       throw Error(ErrorCode::selection,
-                  job.all_blocks ? "no acquired sweep block in this snapshot"
-                                 : "no completed sweep block in this snapshot");
+                  config.all_blocks ? "no acquired sweep block in this acquisition"
+                                 : "no completed sweep block in this acquisition");
   }
   for (const auto &block : status.blocks)
     if (block.expected_samples_present == false)
@@ -305,29 +300,11 @@ SweepPreparation prepare_sweep_job(const SweepInput &job) {
         status.blocks[b].completion ==
             CompletionSource::sample_coverage_heuristic)
       spdlog::info("block {} selected using the {} sweep coverage heuristic", b,
-                   job.sweep_completion_fraction);
-  SampleRange window{info.samples, 0};
-  std::set<Index> selected;
-  for (auto b : blocks) {
-    if (b < 0 || b >= index.block_table.size() || !selected.insert(b).second)
-      throw Error(ErrorCode::selection,
-                  "selected block is missing or duplicated");
-    if (!(index.block_table.data_kind(b) & 7))
-      throw Error(ErrorCode::selection, "selected block is not a sweep");
-    window.begin = std::min(window.begin, index.block_table.sample_start(b));
-    window.end = std::max(window.end, index.block_table.sample_end(b));
-  }
-  // Block-major concatenation in the channel table is already a contiguous
-  // (block, channel) Eigen view; do not read or reconstruct the header again.
-  const Eigen::Map<const Matrix> tones(index.chan_axis.f_tone.data(),
-                                       index.block_table.size(),
-                                       info.channels.size());
-  // An ongoing tail is never read just to reduce an earlier completed block.
-  auto data = input.read(window);
-  auto result = SweepReduce(
-      {job.channels, blocks, job.grouping, job.uncertainty})(
-      data.i, data.q, index, info.channels, tones, info.lo_center_hz, window);
-  return {info, std::move(result), status, window.size()};
+                   config.sweep_completion_fraction);
+  // Bind samples, selection and axes once. Unselected ongoing tails are not read.
+  auto data = acquisition.read_blocks(index, blocks, config.channels);
+  auto result = SweepReduce{}(data);
+  return {info, std::move(result), data.samples.size()};
 }
 Report report(const SweepPreparation &p) {
   return {static_cast<std::size_t>(p.samples_read), p.reduced.channels.size(),
@@ -335,13 +312,13 @@ Report report(const SweepPreparation &p) {
           static_cast<std::size_t>(p.reduced.index.probe_axis.size())};
 }
 } // namespace
-Report run(const SweepJob &job) {
+Report run(const SweepConfig &config) {
   tula::logging::scoped_timeit timing("sweep reduction");
-  check_outputs(job);
-  const auto p = prepare_sweep_job(job.sweep);
-  DataProdOutput({job.output, job.block_output, job.chan_output,
-                  job.probe_output})(p.info, p.reduced, p.status);
-  spdlog::info("wrote reduced sweep {}", job.output.string());
+  check_outputs(config);
+  const auto p = prepare_sweep(config.sweep);
+  DataProdOutput({config.output, config.block_output, config.chan_output,
+                  config.probe_output})(p.info, p.reduced);
+  spdlog::info("wrote reduced sweep {}", config.output.string());
   return report(p);
 }
 
@@ -352,11 +329,11 @@ SweepFitResult fit(const ReducedSweep &sweep, const FitOptions &options,
   const auto &data = sweep;
   const auto signals = sweep.view();
   validate_index(data.index);
-  if (data.grouping != SweepGrouping::frequency || data.channels.empty() ||
+  if (data.channels.empty() ||
       select_channels(data.input_channels, data.channels) != data.columns)
     throw Error(
         ErrorCode::selection,
-        "fit requires a frequency-grouped sweep with valid channel mapping");
+        "fit requires a sweep with valid channel mapping");
   if (data.bins.empty())
     throw Error(ErrorCode::selection, "cannot fit an empty sweep");
   const auto block = data.bins.front().block;
@@ -391,10 +368,10 @@ SweepFitResult fit(const ReducedSweep &sweep, const FitOptions &options,
   cal.f_out_hz.resize(cols);
   cal.fit_flags.resize(cols);
   result.diagnostics.resize(cols);
-  std::vector<Index> jobs(cols), done(cols);
-  std::iota(jobs.begin(), jobs.end(), Index{0});
+  std::vector<Index> indices(cols), done(cols);
+  std::iota(indices.begin(), indices.end(), Index{0});
   std::vector<std::exception_ptr> errors(cols);
-  grppi::map(ex, jobs, done, [&](Index c) {
+  grppi::map(ex, indices, done, [&](Index c) {
     try {
       if (data.columns[c] < 0 ||
           data.columns[c] >= data.index.block_table.chan_end(block) -
@@ -455,49 +432,47 @@ SweepFitResult fit(const ReducedSweep &sweep, const FitOptions &options,
   return result;
 }
 
-Report run(const FitJob &requested) {
-  auto job = requested;
-  if (job.output.empty())
-    job.output = job.sweep.input.stem().string() + ".ecsv";
+Report run(const FitConfig &requested) {
+  auto config = requested;
+  if (config.output.empty())
+    config.output = config.sweep.input.stem().string() + ".ecsv";
   tula::logging::scoped_timeit timing("sweep preparation and fitting");
-  check_outputs(job);
-  validate_fit_options(job.fitting);
-  (void)policy(job.execution);
-  for (const auto &extra : {job.processed_output, job.legacy_output})
+  check_outputs(config);
+  validate_fit_options(config.fitting);
+  (void)policy(config.execution);
+  for (const auto &extra : {config.processed_output, config.legacy_output})
     if (extra) {
       output_path(*extra);
-      for (const auto &path : {std::optional{job.output}, job.block_output,
-                               job.chan_output, job.probe_output})
+      for (const auto &path : {std::optional{config.output}, config.block_output,
+                               config.chan_output, config.probe_output})
         if (path && std::filesystem::weakly_canonical(*path) ==
                         std::filesystem::weakly_canonical(*extra))
           throw Error(ErrorCode::input,
                       "processed and table outputs must be distinct");
     }
-  if (job.processed_output && job.legacy_output &&
-      std::filesystem::weakly_canonical(*job.processed_output) ==
-          std::filesystem::weakly_canonical(*job.legacy_output))
+  if (config.processed_output && config.legacy_output &&
+      std::filesystem::weakly_canonical(*config.processed_output) ==
+          std::filesystem::weakly_canonical(*config.legacy_output))
     throw Error(ErrorCode::input,
                 "processed and report outputs must be distinct");
-  if (job.sweep.grouping != SweepGrouping::frequency)
-    throw Error(ErrorCode::input, "fitting requires frequency grouping");
-  auto p = prepare_sweep_job(job.sweep);
-  auto fitted = SweepFitter(job.fitting, job.execution)(p.reduced);
+  auto p = prepare_sweep(config.sweep);
+  auto fitted = SweepFitter(config.fitting, config.execution)(p.reduced);
   fitted.model_params.accumlen = p.info.accumlen;
   fitted.model_params.source = p.info.source;
   // Publish the acquisition handoff last: optional diagnostics must succeed
   // before the controller can observe a completed tune report.
-  if (job.processed_output)
-    io::write_sweep(*job.processed_output, p.info, p.reduced, &p.status);
-  if (job.legacy_output)
-    io::write_fit_ecsv(*job.legacy_output, p.info, fitted, job.fitting,
-                       p.status, true);
+  if (config.processed_output)
+    io::write_sweep(*config.processed_output, p.info, p.reduced, &p.reduced.index.status);
+  if (config.legacy_output)
+    io::write_fit_ecsv(*config.legacy_output, p.info, fitted, config.fitting,
+                       p.reduced.index.status, true);
   DataProdOutput products(
-      {job.output, job.block_output, job.chan_output, job.probe_output});
-  products(p.info, fitted, job.fitting, p.status, p.reduced.index);
+      {config.output, config.block_output, config.chan_output, config.probe_output});
+  products(p.info, fitted, config.fitting, p.reduced.index);
   const auto good = std::count(fitted.model_params.fit_flags.begin(),
                                fitted.model_params.fit_flags.end(), 0u);
   spdlog::info("wrote {}: {} tones, {} without fit flags, model {}",
-               job.output.string(), fitted.model_params.channels.size(), good,
+               config.output.string(), fitted.model_params.channels.size(), good,
                fitted.model_params.model.name);
   return report(p);
 }

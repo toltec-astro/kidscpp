@@ -26,6 +26,23 @@ inline Eigen::Map<const kr::Matrix> as_matrix(const MatrixInput &array) {
     return {array.data(), static_cast<kr::Index>(array.shape(0)), static_cast<kr::Index>(array.shape(1))};
 }
 
+// A Python block view owns its coordinate records and retains the incoming
+// ndarray handles, which keep the original buffers alive without copying them.
+// Only the binding depends on nanobind; numerical code receives kr::BlockView.
+struct PythonBlockView {
+    kr::BlockIndex index;
+    std::vector<kr::Index> blocks, channels;
+    kr::SampleRange samples;
+    MatrixInput i, q;
+    std::optional<MatrixInput> time;
+
+    [[nodiscard]] kr::BlockView view() const & {
+        return {index, blocks, channels, samples, as_matrix(i), as_matrix(q),
+                time ? std::optional<kr::Samples>{as_matrix(*time)} : std::nullopt};
+    }
+    kr::BlockView view() const && = delete;
+};
+
 // Explicit owners avoid dangling views after a record/parent has been
 // collected. Public records are immutable: an exported buffer can never be
 // resized/replaced.

@@ -239,7 +239,7 @@ void set_scalar_if_present(
         tone_var.getVar(tone_frequencies.data());
     } else if (tone_var.getDimCount() == 2 && nsweeps > 0) {
         if (tone_var.getDim(0).getSize() != 1 || tone_var.getDim(1).getSize() != static_cast<std::size_t>(ntones))
-            throw RawTimeStreamIOError{"ambiguous tone blocks: use io::ToltecReader and select an explicit block"};
+            throw RawTimeStreamIOError{"ambiguous tone blocks: use io::ToltecAcquisition and select an explicit block"};
         const std::vector<std::size_t> start{
             0, 0};
         const std::vector<std::size_t> count{
@@ -272,7 +272,7 @@ void set_scalar_if_present(
         if (model_var.getDimCount() != 3 || model_var.getDim(0).getSize() != 1 ||
             model_var.getDim(1).getSize() != static_cast<std::size_t>(nparams) ||
             model_var.getDim(2).getSize() != static_cast<std::size_t>(ntones))
-            throw RawTimeStreamIOError{"ambiguous or malformed model blocks: use io::ToltecReader with explicit calibration block"};
+            throw RawTimeStreamIOError{"ambiguous or malformed model blocks: use io::ToltecAcquisition with explicit calibration block"};
         const std::vector<std::size_t> start{
             0, 0, 0};
         const std::vector<std::size_t> count{

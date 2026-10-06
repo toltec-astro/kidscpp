@@ -21,9 +21,9 @@ def main():
         output = temp / "sweep.nc"
         subprocess.run([
             str(exe), "sweep", str(source), "-o", str(output),
-            "--block-output", str(temp / "block.ecsv"),
-            "--chan-output", str(temp / "chan.ecsv"),
-            "--probe-output", str(temp / "probe.ecsv"),
+            "--block_output", str(temp / "block.ecsv"),
+            "--chan_output", str(temp / "chan.ecsv"),
+            "--probe_output", str(temp / "probe.ecsv"),
             # Full acquisition axes must survive numerical selection/reordering.
             "--channels", "5,2,9", "--blocks", "1,0",
         ], check=True)

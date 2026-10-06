@@ -200,8 +200,8 @@ class Comparison:
 
     def native_solve(self, name, source, model_params=None, extra=()):
         dest = self.root / f"{name}-new.nc"
-        cal = (["--model-params", model_params, "--model-params-order", "input"] if model_params else
-               ["--model-params-accumlen", "524288"])
+        cal = (["--model_params", model_params, "--model_params_order", "input"] if model_params else
+               ["--model_params_accumlen", "524288"])
         result = self.run(name + "-new", [self.args.native, "solve", source, "-o", dest,
                                          *cal, *extra])
         return dest, result
@@ -364,7 +364,7 @@ def main():
                     note="Compare all samples for explicitly selected valid model_params rows.")
     check.time_case("external-fit-slice-chunk", modern_time, fit, channels[::-1],
                     old_extra=["--solver_sample_slice", "37:5000", "--solver_chunk_size", "1024"],
-                    new_extra=["--samples", "37", "5000", "--chunk-samples", "1024", "--execution", "thr", "--threads", "2"],
+                    new_extra=["--samples", "37", "5000", "--chunk_samples", "1024", "--execution", "thr", "--threads", "2"],
                     note="Also test absolute sample slice, channel reversal and chunk/GrPPI execution.")
     check.report["summary"] = validate_report(check.report)
     check.save()

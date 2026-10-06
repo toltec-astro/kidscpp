@@ -34,18 +34,23 @@ The [native implementation and Python handoff](design/native-implementation.md)
 describes the implemented API, CLI/YAML schema, ECSV/NetCDF profiles, migration
 requirements and conformance fixtures. Python matching is separate work. The native axis tables follow the Python mapper
 schema, use Eigen::Index and contiguous Eigen columns, and are embedded in NetCDF
-with optional Tula-compatible ECSV exports. `--log-level` controls Tula diagnostics
+with optional Tula-compatible ECSV exports. `--log_level` controls Tula diagnostics
 on stderr.
 
 ## Processing API
 
 Use `kids::reduce` for processing operations. Headers are organized under
 `kids/data/` (arrays, block/axis tables and views), `kids/model/` (schemas and
-scalar-templated equations), `kids/reduce/` (steps and file jobs), and `kids/io/`
+scalar-templated equations), `kids/reduce/` (steps and file configuration), and `kids/io/`
 (native reader and product writers). Build targets isolate dependency costs;
 `kids::workflow` links the optional file/GrPPI drivers in `kids::reduce`.
 See the [architecture review](design/architecture-review.md) and
 [slides](design/kidscpp-native-reduction.html).
+
+`ToltecAcquisition(path)` opens the file. `BlockIdentify(config)(acquisition)`
+returns `BlockIndex`, including completion and coverage state. Reading a block
+returns owned `BlockData`; resident arrays can use `BlockView`. Both feed the
+same sweep/timestream operations. See the [API reference](design/block-data-api.md).
 
 ## Ownership boundary
 
@@ -90,12 +95,12 @@ target_link_libraries(my_target PRIVATE kids::reduce)
 ```
 
 ```console
-kidscpp solve timestream.nc -o solved.nc --model-params-accumlen 524288
-kidscpp sweep tune.nc -o reduced.nc --block-output blocks.ecsv \
-  --chan-output chans.ecsv --probe-output probes.ecsv
+kidscpp solve timestream.nc -o solved.nc --model_params_accumlen 524288
+kidscpp sweep tune.nc -o reduced.nc --block_output blocks.ecsv \
+  --chan_output chans.ecsv --probe_output probes.ecsv
 kidscpp status tune.nc
 kidscpp sweep tune.nc -o rolling.nc --rolling
-kidscpp run job.yaml
+kidscpp run reduce.yaml
 ```
 
 The first example explicitly declares the model parameters accumulation length;
@@ -103,32 +108,36 @@ choose the value appropriate to the supplied model. The CLI requires CLI11
 >=2.4 at build time (`KIDS_BUILD_CLI=OFF` disables it). Dependencies remain
 package managed, with no vendoring or configure-time downloads.
 
+Multiword long options use underscores, matching the Tolteca/Tollan CLI:
+`--probe_output`, `--model_params`, `--log_level`, and so on. Earlier hyphenated
+spellings remain compatibility aliases. YAML field names are unchanged.
+
 Acquisition defaults preserve every input tone in its original order, including
 failed fits. Source fit flags and model parameters-status flags are retained; an
 unusable inverse produces flagged NaN in that channel, without dropping it or
 aborting the other channels. By default, `sweep` uses the acquisition subprocess
 contract: the caller confirms that the last acquired block has finished.
 With `--rolling`, the unconfirmed tail remains ongoing and the latest completed
-sweep is selected. `--completed-through N` supplies an exclusive block boundary
+sweep is selected. `--completed_through N` supplies an exclusive block boundary
 confirmed by the caller. Nominal sample counts are a separate coverage diagnostic.
 The useful 90% received/expected-sample heuristic is reported as `likely_complete`
-for each sweep. `--accept-sweep-heuristic` allows it to select a rolling tail,
-explicitly labelled as inferred completion; `--sweep-completion-fraction` changes
+for each sweep. `--accept_sweep_heuristic` allows it to select a rolling tail,
+explicitly labelled as inferred completion; `--sweep_completion_fraction` changes
 the default 0.9 threshold. Packet checks detect gaps within LO dwells, with uint32
 rollover handling, and distinguish duplicates/backward counters. Deliberate pauses
 between dwells do not count as packet loss. Reduced products retain these checks
 in their `acquisition_status` YAML attribute. Reduction uses actual received
 LO/I/Q pairs and counts, including short or missing dwells, without manufacturing
 missing frequency points or shifting later I/Q onto nominal sample positions.
-Use `--all-blocks` or explicit `--blocks` for diagnostic selection, including
+Use `--all_blocks` or explicit `--blocks` for diagnostic selection, including
 ongoing sweeps. `status` emits YAML with the completed/ongoing blocks and probes;
-it assumes a rolling snapshot unless given `--last-block-complete` or a completion
+it assumes a rolling snapshot unless given `--last_block_complete` or a completion
 boundary. Preallocated tone/model slots do not count as acquired blocks.
 See the implementation notes for the current writer's live-read limitations.
 `kidscpp fit observation_tune.nc` writes `observation_tune.ecsv` in the current
 directory. The typed report carries a model name/version, ordered parameter names/units, original channel IDs,
 fit flags and diagnostics. Fitting preserves v1's numerical procedure; optional
-`--legacy-output` exports the retired 14-column format. See
+`--legacy_output` exports the retired 14-column format. See
 [the fitting reference](design/fitting.md) for CLI/YAML usage and Tlaloc integration.
 
 `spack_repo/develop.yaml` declares the local `kidscpp` development spec and

@@ -218,7 +218,7 @@ struct ReductionIO : testing::Test {
 } // namespace
 
 TEST_F(ReductionIO, ReaderSelectionPackingAndModelParamsTableAmbiguity) {
-    ki::ToltecReader input(raw(1, true));
+    ki::ToltecAcquisition input(raw(1, true));
     EXPECT_THROW((void)input.model_params_table(), kr::Error);
     auto cal = input.model_params_table(1);
     EXPECT_EQ(cal.accumlen, 8);
@@ -257,7 +257,7 @@ TEST_F(ReductionIO, CoordinatesMustShareTheAcquisitionDimension) {
             nc(nc_put_var_int(file.id, v, values.data()));
         }
         expect_error(kr::ErrorCode::shape, [&] {
-            ki::ToltecReader reader(path);
+            ki::ToltecAcquisition reader(path);
             (void)reader.status(reader.sample_index());
         });
         std::filesystem::remove(path);
@@ -272,7 +272,7 @@ TEST_F(ReductionIO, MissingLoFallbackIsOnlyForObservedTimestreams) {
         nc(nc_rename_var(file.id, file.var("Data.Toltec.LoFreq"), "unused_lo"));
     }
     {
-        ki::ToltecReader reader(path);
+        ki::ToltecAcquisition reader(path);
         const auto index = reader.sample_index();
         ASSERT_EQ(index.probe_axis.size(), 1);
         EXPECT_EQ(index.probe_axis.f_lo(0), 100);
@@ -288,7 +288,7 @@ TEST_F(ReductionIO, MissingLoFallbackIsOnlyForObservedTimestreams) {
         nc(nc_put_var_int(file.id, type, types));
     }
     expect_error(kr::ErrorCode::frequency, [&] {
-        ki::ToltecReader reader(path);
+        ki::ToltecAcquisition reader(path);
         (void)reader.sample_index();
     });
 }
@@ -309,9 +309,9 @@ TEST_F(ReductionIO, InspectionKeepsTypeBoundariesAxesAndPacketChecksTogether) {
         const int counters[]{10, 11, 20, 21, 200, 201, 300, 301};
         nc(nc_put_vara_int(file.id, file.var("Data.Toltec.Ts"), start, count, counters));
     }
-    ki::ToltecReader reader(path);
-    const auto acquisition = reader.inspect({.indexing = {.split_resets = false}});
-    const auto &index = acquisition.index;
+    ki::ToltecAcquisition reader(path);
+    const auto acquisition = reader.identify_blocks({.indexing = {.split_resets = false}});
+    const auto &index = acquisition;
     const auto &status = acquisition.status;
     ASSERT_EQ(index.block_table.size(), 2);
     ASSERT_EQ(index.probe_axis.size(), 4);
@@ -328,18 +328,18 @@ TEST_F(ReductionIO, InspectionKeepsTypeBoundariesAxesAndPacketChecksTogether) {
     ASSERT_TRUE(status.packet_check);
     EXPECT_TRUE(status.packet_check->gaps.empty()); // pause at a same-LO block boundary
     EXPECT_EQ(status.blocks[1].expected_samples_present, true);
-    const auto confirmed = reader.inspect({.completion = {.last_block_complete = true}});
+    const auto confirmed = reader.identify_blocks({.completion = {.last_block_complete = true}});
     EXPECT_EQ(confirmed.status.last_complete_block, 1);
     EXPECT_FALSE(confirmed.status.ongoing_block);
     // Explicit boundaries intentionally override raw-type boundaries when the
     // canonical kinds match. Diagnostics use that same overridden partition.
-    const auto merged = reader.inspect({.explicit_blocks = {{0, 8}}, .include_channel_axis = false});
-    ASSERT_EQ(merged.index.block_table.size(), 1);
-    EXPECT_EQ(merged.index.probe_axis.size(), 3);
+    const auto merged = reader.identify_blocks({.explicit_blocks = {{0, 8}}, .include_channel_axis = false});
+    ASSERT_EQ(merged.block_table.size(), 1);
+    EXPECT_EQ(merged.probe_axis.size(), 3);
     EXPECT_EQ(merged.status.packet_check->missing_packet_ids, 178);
     EXPECT_EQ(merged.status.blocks[0].sweep_coverage->received_fraction, 2);
     expect_error(kr::ErrorCode::selection, [&] {
-        (void)reader.inspect({.tone_block = 0, .include_channel_axis = false});
+        (void)reader.identify_blocks({.tone_block = 0, .include_channel_axis = false});
     });
 }
 
@@ -357,9 +357,9 @@ TEST_F(ReductionIO, RawSampleKindsAndUnknownValuesAreCheckedAcrossObsTypes) {
             nc(nc_put_var_double(file.id, type, types));
         }
         {
-            ki::ToltecReader reader(path);
-            const auto acquisition = reader.inspect({.include_channel_axis = false});
-            const auto &index = acquisition.index;
+            ki::ToltecAcquisition reader(path);
+            const auto acquisition = reader.identify_blocks({.include_channel_axis = false});
+            const auto &index = acquisition;
             ASSERT_EQ(index.block_table.size(), 3);
             EXPECT_EQ(index.block_table.data_kind(0), 8);
             EXPECT_EQ(index.block_table.data_kind(1), obs < 2 ? 7 : 1 << (obs - 2));
@@ -369,7 +369,7 @@ TEST_F(ReductionIO, RawSampleKindsAndUnknownValuesAreCheckedAcrossObsTypes) {
             ASSERT_TRUE(acquisition.status.blocks[1].sweep_coverage);
             EXPECT_EQ(acquisition.status.blocks[1].sweep_coverage->expected_samples, 4);
             expect_error(kr::ErrorCode::selection, [&] {
-                (void)reader.inspect({.explicit_blocks = {{0, 4}}, .include_channel_axis = false});
+                (void)reader.identify_blocks({.explicit_blocks = {{0, 4}}, .include_channel_axis = false});
             });
         }
         for (double invalid : {3.0, NC_FILL_DOUBLE, std::numeric_limits<double>::quiet_NaN()}) {
@@ -380,8 +380,8 @@ TEST_F(ReductionIO, RawSampleKindsAndUnknownValuesAreCheckedAcrossObsTypes) {
                 nc(nc_put_var1_double(file.id, file.var("Data.Toltec.SampleType"), &start, &invalid));
             }
             expect_error(kr::ErrorCode::input, [&] {
-                ki::ToltecReader reader(path);
-                (void)reader.inspect({.include_channel_axis = false});
+                ki::ToltecAcquisition reader(path);
+                (void)reader.identify_blocks({.include_channel_axis = false});
             });
         }
         std::filesystem::remove(path);
@@ -400,7 +400,7 @@ TEST_F(ReductionIO, LatestSweepSelectionCanPrecedeACompletedTimestream) {
         nc(nc_put_var_int(file.id, type, types));
     }
     for (bool all : {false, true}) {
-        kw::SweepJob job;
+        kw::SweepConfig job;
         job.sweep.input = path;
         job.output = dir / (all ? "all-sweeps.nc" : "latest-sweep.nc");
         job.sweep.all_blocks = all;
@@ -419,7 +419,7 @@ TEST_F(ReductionIO, LatestSweepSelectionCanPrecedeACompletedTimestream) {
 }
 
 TEST_F(ReductionIO, StreamingProductMatchesComplexOracleAndGrppiBackends) {
-    kw::SolveJob job;
+    kw::SolveConfig job;
     job.input = raw();
     job.model_params_block = 0;
     job.samples = kr::SampleRange{1, 7};
@@ -477,7 +477,7 @@ TEST_F(ReductionIO, StreamingProductMatchesComplexOracleAndGrppiBackends) {
 }
 
 TEST_F(ReductionIO, SweepProductPreservesProbeMembershipAndPerBlockTones) {
-    kw::SweepJob job;
+    kw::SweepConfig job;
     job.sweep.input = raw(3);
     job.output = dir / "sweep.nc";
     job.probe_output = dir / "probes.ecsv";
@@ -545,7 +545,7 @@ TEST_F(ReductionIO, RollingAndPostBlockInvocationsHaveDistinctCompletionEvidence
                 nc(nc_put_vara_double(file.id, file.var(name), start, count, unset));
         }
         {
-            ki::ToltecReader reader(path);
+            ki::ToltecAcquisition reader(path);
             auto index = reader.index();
             const auto rolling = reader.status(index);
             const auto completed = reader.status(index, {.last_block_complete = true});
@@ -557,7 +557,7 @@ TEST_F(ReductionIO, RollingAndPostBlockInvocationsHaveDistinctCompletionEvidence
             const auto recorded = reader.model_params_table(block);
             EXPECT_EQ(recorded.fit_flags, (std::vector<std::uint32_t>{unsigned(block * 256), unsigned(block * 256)}));
             EXPECT_EQ(recorded.f_out_hz(0), block == 0 ? 107 : 108);
-            kw::SweepJob job;
+            kw::SweepConfig job;
             job.sweep.input = path;
             job.output = dir / ("stage-" + std::to_string(samples) + ".nc");
             job.sweep.rolling = true;
@@ -588,7 +588,7 @@ TEST_F(ReductionIO, RollingAndPostBlockInvocationsHaveDistinctCompletionEvidence
 }
 
 TEST_F(ReductionIO, BadFitsPreserveInputChannelCountOrderAndFlags) {
-    kw::SolveJob job;
+    kw::SolveConfig job;
     job.input = raw();
     job.output = dir / "bad-fits.nc";
     job.model_params_file = ecsv(true, true);
@@ -627,7 +627,7 @@ TEST_F(ReductionIO, SweepCheckRetainsDroppedPacketPairsAndPublishesDiagnostics) 
         const std::size_t start[]{0, 3}, count[]{18, 1};
         nc(nc_put_vara_int(file.id, file.var("Data.Toltec.Ts"), start, count, packets.data()));
     }
-    ki::ToltecReader reader(path);
+    ki::ToltecAcquisition reader(path);
     const auto status = reader.status(reader.index());
     ASSERT_TRUE(status.packet_check);
     EXPECT_EQ(status.packet_check->missing_packet_ids, 2);
@@ -640,7 +640,7 @@ TEST_F(ReductionIO, SweepCheckRetainsDroppedPacketPairsAndPublishesDiagnostics) 
     EXPECT_EQ(status.blocks[0].sweep_coverage->short_probes, 2);
     EXPECT_EQ(status.ongoing_block, 0);
 
-    kw::SweepJob job;
+    kw::SweepConfig job;
     job.sweep.input = path;
     job.output = dir / "loss-tolerant.nc";
     job.sweep.rolling = true;
@@ -690,7 +690,7 @@ TEST_F(ReductionIO, GrowingClassicFileSnapshotsTrackManyMixedBlocksWithoutReadin
     for (const auto &[v, value] : {std::pair{kind, 4.0}, {center, 100.0}, {steps, 2.0}, {reps, 2.0}})
         nc(nc_put_var_double(writer.id, v, &value));
     nc(nc_sync(writer.id));
-    ki::ToltecReader reader(path);
+    ki::ToltecAcquisition reader(path);
     EXPECT_TRUE(reader.info().acquisition_unlimited);
     EXPECT_EQ(reader.info().acquisition_dimension, "time");
     EXPECT_EQ(reader.info().tone_header_slots, 2);
@@ -741,7 +741,7 @@ TEST_F(ReductionIO, GrowingClassicFileSnapshotsTrackManyMixedBlocksWithoutReadin
 }
 
 TEST_F(ReductionIO, UnfinishedWriterDoesNotPublishAndEmptyTimestreamIsValid) {
-    ki::ToltecReader input(raw());
+    ki::ToltecAcquisition input(raw());
     auto cal = input.model_params_table(0);
     auto prepared = kr::TimeStreamSolver(cal, cal.channels);
     auto path = dir / "partial.nc";
@@ -753,7 +753,7 @@ TEST_F(ReductionIO, UnfinishedWriterDoesNotPublishAndEmptyTimestreamIsValid) {
     EXPECT_EQ(std::distance(std::filesystem::directory_iterator(dir),
                             std::filesystem::directory_iterator()),
               1);
-    kw::SolveJob job;
+    kw::SolveConfig job;
     job.input = dir / "input.nc";
     job.output = dir / "empty.nc";
     job.model_params_block = 0;
@@ -772,7 +772,7 @@ TEST_F(ReductionIO, AxisDefaultsUnitsAndTimestreamInteriorAreExplicit) {
         const double lo[]{100, 100, 101, 101, 100, 100, 100};
         nc(nc_put_var_double(file.id, file.var("Data.Toltec.LoFreq"), lo));
     }
-    ki::ToltecReader reader(path);
+    ki::ToltecAcquisition reader(path);
     auto axes = reader.index();
     EXPECT_EQ(axes.block_table.size(), 1);
     EXPECT_EQ(axes.probe_axis.size(), 3);
@@ -793,7 +793,7 @@ TEST_F(ReductionIO, AxisDefaultsUnitsAndTimestreamInteriorAreExplicit) {
     EXPECT_THROW((void)reader.index({}, {}, -1), kr::Error);
     EXPECT_THROW((void)reader.index({}, {}, 1), kr::Error);
 
-    kw::SolveJob job;
+    kw::SolveConfig job;
     job.input = path;
     job.output = dir / "same.nc";
     job.probe_output = job.output;
@@ -822,7 +822,7 @@ TEST_F(ReductionIO, CanonicalChanModelParamsTableAlignsByIdentity) {
 }
 
 TEST_F(ReductionIO, FitWorkflowPreservesTonesAndExportsReusableModelParamsTable) {
-    kw::FitJob job;
+    kw::FitConfig job;
     job.sweep.input = synthetic_tune();
     job.output = dir / "fit.ecsv";
     job.legacy_output = dir / "tune.txt";
@@ -900,28 +900,28 @@ TEST_F(ReductionIO, CliStatusAndRollingYamlRespectCallerCompletion) {
     EXPECT_FALSE(status["blocks"][1]["expected_samples_present"].as<bool>());
     EXPECT_FALSE(status["blocks"][1]["sweep_coverage"]["likely_complete"].as<bool>());
     EXPECT_TRUE(status["packet_check"].IsNull());
-    ASSERT_EQ(std::system((command + " --accept-sweep-heuristic --sweep-completion-fraction 0.75 > " + quote(status_path)).c_str()), 0);
+    ASSERT_EQ(std::system((command + " --accept_sweep_heuristic --sweep_completion_fraction 0.75 > " + quote(status_path)).c_str()), 0);
     status = YAML::LoadFile(status_path.string());
     EXPECT_EQ(status["last_complete_block"].as<int>(), 1);
     EXPECT_EQ(status["blocks"][1]["completion_source"].as<std::string>(), "sample_coverage_heuristic");
-    ASSERT_EQ(std::system((command + " --last-block-complete > " + quote(status_path)).c_str()), 0);
+    ASSERT_EQ(std::system((command + " --last_block_complete > " + quote(status_path)).c_str()), 0);
     status = YAML::LoadFile(status_path.string());
     EXPECT_EQ(status["last_complete_block"].as<int>(), 1);
     EXPECT_TRUE(status["ongoing_block"].IsNull());
     EXPECT_EQ(status["blocks"][1]["completion_source"].as<std::string>(), "caller");
-    ASSERT_EQ(std::system((command + " --completed-through 7 > " + quote(status_path)).c_str()), 0);
+    ASSERT_EQ(std::system((command + " --completed_through 7 > " + quote(status_path)).c_str()), 0);
     status = YAML::LoadFile(status_path.string());
     EXPECT_EQ(status["completed_sample_end"].as<int>(), 7);
-    EXPECT_NE(std::system((command + " --completed-through 6 > " + quote(status_path)).c_str()), 0);
+    EXPECT_NE(std::system((command + " --completed_through 6 > " + quote(status_path)).c_str()), 0);
 
-    // The two jobs see the same partial-count tail. Only the second job has
+    // The two invocations see the same partial-count tail. Only the second invocation has
     // acquisition-controller evidence that it has finished.
     for (bool confirmed : {false, true}) {
         const auto job_path = dir / "sweep.yaml";
         const auto name = confirmed ? "confirmed.nc" : "rolling.nc";
         {
             std::ofstream job(job_path);
-            job << "schema: kids.job/1\noperation: sweep\ninput: input.nc\noutput: " << name
+            job << "schema: kids.reduce/1\noperation: sweep\ninput: input.nc\noutput: " << name
                 << "\nselection: {rolling: true";
             if (confirmed) job << ", completed_through: 7";
             job << "}\n";
@@ -932,12 +932,12 @@ TEST_F(ReductionIO, CliStatusAndRollingYamlRespectCallerCompletion) {
         EXPECT_EQ(output.values("bin_block", 2), (std::vector<double>(2, confirmed ? 1 : 0)));
     }
 }
-TEST_F(ReductionIO, CliRunsYamlRelativeToJobAndRejectsUnknownKeys) {
+TEST_F(ReductionIO, CliRunsYamlRelativeToConfigAndRejectsUnknownKeys) {
     (void)raw();
     auto job = dir / "job.yaml";
     {
         std::ofstream out(job);
-        out << "schema: kids.job/1\noperation: solve\ninput: input.nc\noutput: "
+        out << "schema: kids.reduce/1\noperation: solve\ninput: input.nc\noutput: "
                "output.nc\n"
                "model_params: {source: header, block: 0}\nselection: {channels: "
                "[1], samples: [1, "
@@ -961,17 +961,17 @@ TEST_F(ReductionIO, CliRunsYamlRelativeToJobAndRejectsUnknownKeys) {
 TEST_F(ReductionIO, ModelParamsYamlAcceptsLegacySpellingButRejectsAmbiguity) {
     (void)raw();
     const auto job = dir / "alias.yaml";
-    const auto command = quote(KIDS_CLI_PATH) + " --log-level off run " + quote(job);
+    const auto command = quote(KIDS_CLI_PATH) + " --log_level off run " + quote(job);
     {
         std::ofstream out(job);
-        out << "schema: kids.job/1\noperation: solve\ninput: input.nc\noutput: alias.nc\n"
+        out << "schema: kids.reduce/1\noperation: solve\ninput: input.nc\noutput: alias.nc\n"
                "calibration: {source: header, block: 0}\nselection: {channels: [0], samples: [0, 1]}\n";
     }
     EXPECT_EQ(std::system(command.c_str()), 0);
     EXPECT_TRUE(std::filesystem::exists(dir / "alias.nc"));
     {
         std::ofstream out(job);
-        out << "schema: kids.job/1\noperation: solve\ninput: input.nc\noutput: ambiguous.nc\n"
+        out << "schema: kids.reduce/1\noperation: solve\ninput: input.nc\noutput: ambiguous.nc\n"
                "calibration: {source: header, block: 0}\nmodel_params: {source: header, block: 1}\n";
     }
     EXPECT_NE(std::system(command.c_str()), 0);
@@ -980,8 +980,10 @@ TEST_F(ReductionIO, ModelParamsYamlAcceptsLegacySpellingButRejectsAmbiguity) {
 TEST_F(ReductionIO, CliFitAndYamlShareSettingsAndCompletionContract) {
     const auto input = synthetic_tune();
     const auto cli = quote(KIDS_CLI_PATH) + " fit " + quote(input) + " -o " +
-                     quote(dir / "cli.ecsv") + " --rolling --model gainlintrend --window lorentz";
+                     quote(dir / "cli.ecsv") + " --rolling --model gainlintrend --window lorentz" +
+                     " --probe_output " + quote(dir / "cli-probes.ecsv");
     ASSERT_EQ(std::system(cli.c_str()), 0);
+    EXPECT_TRUE(std::filesystem::exists(dir / "cli-probes.ecsv"));
     const auto first = ki::read_model_params_ecsv(dir / "cli.ecsv");
     EXPECT_NEAR(first.f_out_hz(0), 500e6 + 7 - 3210, 0.1);
     // The standalone default is the input stem in the invocation directory.
@@ -993,7 +995,7 @@ TEST_F(ReductionIO, CliFitAndYamlShareSettingsAndCompletionContract) {
     const auto job = dir / "fit.yaml";
     {
         std::ofstream out(job);
-        out << "schema: kids.job/1\noperation: fit\ninput: input.nc\noutput: "
+        out << "schema: kids.reduce/1\noperation: fit\ninput: input.nc\noutput: "
                "yaml.ecsv\n"
                "legacy_output: yaml.txt\nprocessed_output: yaml.nc\n"
                "selection: {rolling: true, completed_through: 966}\n"
@@ -1014,6 +1016,30 @@ TEST_F(ReductionIO, CliFitAndYamlShareSettingsAndCompletionContract) {
     append << "fitreportdir: /tmp\n";
     append.close();
     EXPECT_NE(std::system(command.c_str()), 0);
+}
+TEST_F(ReductionIO, CliUnderscoreOptionsAndHyphenAliasesWriteTheSameTables) {
+    const auto input = raw(4);
+    for (const auto &separator : {std::string{"_"}, std::string{"-"}}) {
+        const auto prefix = separator == "_" ? "canonical" : "alias";
+        auto option = [&](const std::string &a, const std::string &b) {
+            return " --" + a + separator + b;
+        };
+        const auto command = quote(KIDS_CLI_PATH) + option("log", "level") + " off sweep " +
+            quote(input) + " -o " + quote(dir / (std::string(prefix) + ".nc")) +
+            option("all", "blocks") + option("block", "output") +
+            " " + quote(dir / (std::string(prefix) + "-blocks.ecsv")) +
+            option("chan", "output") + " " + quote(dir / (std::string(prefix) + "-chans.ecsv")) +
+            option("probe", "output") + " " + quote(dir / (std::string(prefix) + "-probes.ecsv"));
+        ASSERT_EQ(std::system(command.c_str()), 0);
+    }
+    for (const auto *name : {"blocks", "chans", "probes"}) {
+        auto read = [&](const std::string &prefix) {
+            std::ifstream file(dir / (prefix + "-" + name + ".ecsv"));
+            EXPECT_TRUE(file.good());
+            return std::string(std::istreambuf_iterator<char>(file), {});
+        };
+        EXPECT_EQ(read("canonical"), read("alias"));
+    }
 }
 #endif
 
@@ -1052,7 +1078,7 @@ TEST_F(ReductionIO, ModelSchemaIsDataAndPreservesUnknownModels) {
 
 TEST_F(ReductionIO, ModelSchemaReorderingIsResolvedAtTheNumericalBoundary) {
     const auto input = raw();
-    const auto original = ki::ToltecReader(input).model_params_table(0);
+    const auto original = ki::ToltecAcquisition(input).model_params_table(0);
     auto reordered = original;
     std::reverse(reordered.model.parameters.begin(), reordered.model.parameters.end());
     for (kr::Index p = 0; p < original.parameters.cols(); ++p)
@@ -1077,7 +1103,7 @@ TEST_F(ReductionIO, NetcdfSlotDescriptorOverridesLegacyModelInference) {
         const std::string schema = "{name: FutureModel, version: 7, parameters: [{name: Qr, unit: ''}, {name: A, unit: ''}]}";
         nc(nc_put_att_text(f.id, f.var("Header.Toltec.ModelParams"), "model_schema_1", schema.size(), schema.data()));
     }
-    ki::ToltecReader reader(input);
+    ki::ToltecAcquisition reader(input);
     EXPECT_EQ(reader.model_params_table(0).model, kr::S21WithGainLinTrend::schema());
     const auto cal = reader.model_params_table(1);
     EXPECT_EQ(cal.model.name, "FutureModel");
@@ -1114,4 +1140,147 @@ TEST_F(ReductionIO, RejectsInconsistentModelDescriptors) {
         }
         EXPECT_THROW((void)ki::read_model_params_ecsv(path), kr::Error);
     }
+}
+
+TEST_F(ReductionIO, SweepOutputKeepsEveryIdentifiedProbeAndAlwaysWritesScatter) {
+    kw::SweepConfig config;
+    config.sweep.input = raw(4);
+    config.sweep.indexing.split_resets = false;
+    config.output = dir / "probes.nc";
+    ASSERT_EQ(kw::run(config).probes, 4);
+    File out;
+    nc(nc_open(config.output.c_str(), NC_NOWRITE, &out.id));
+    EXPECT_EQ(out.values("membership_probe", 4), (std::vector<double>{0, 1, 2, 3}));
+    EXPECT_EQ(out.values("acquired", 4), (std::vector<double>{2, 2, 1, 2}));
+    EXPECT_EQ(out.values("i", 8), (std::vector<double>{2, 3, 6, 7, 9, 10, 12, 13}));
+    EXPECT_EQ(out.values("std_i", 8), (std::vector<double>{1, 1, 1, 1, 0, 0, 1, 1}));
+    EXPECT_EQ(out.values("std_q", 8), std::vector<double>(8, 0));
+    EXPECT_EQ(out.values("frequency_hz", 8), (std::vector<double>{107, 111, 109, 113, 107, 111, 108, 112}));
+}
+
+TEST_F(ReductionIO, RemovedSweepPoliciesCannotSilentlyChangeScientificContract) {
+    const auto input = raw(4);
+    const auto output = dir / "unwritten.nc";
+    for (const auto *option : {"--grouping frequency", "--no-uncertainty"}) {
+        const auto command = quote(KIDS_CLI_PATH) + " --log_level off sweep " +
+            quote(input) + " -o " + quote(output) + " " + option;
+        EXPECT_NE(std::system(command.c_str()), 0);
+        EXPECT_FALSE(std::filesystem::exists(output));
+    }
+    const auto config = dir / "invalid.yaml";
+    for (const auto *setting : {"grouping: dwell", "uncertainty: false", "uncertainty: true"}) {
+        {
+            std::ofstream out(config);
+            out << "schema: kids.reduce/1\noperation: sweep\ninput: input.nc\noutput: unwritten.nc\nsweep: {"
+                << setting << "}\n";
+        }
+        EXPECT_NE(std::system((quote(KIDS_CLI_PATH) + " --log_level off run " + quote(config)).c_str()), 0);
+        EXPECT_FALSE(std::filesystem::exists(output));
+    }
+}
+
+TEST_F(ReductionIO, FitterPrivateOrderLeavesBlockAxesAndDataUnchanged) {
+    const auto path = synthetic_tune();
+    constexpr kr::Index steps = 161, repeats = 3, block_samples = steps * repeats;
+    // Reverse the acquired probe sequence in each synthetic block while keeping
+    // each dwell's sample order and frequency/I/Q pairing intact.
+    {
+        File file;
+        nc(nc_open(path.c_str(), NC_WRITE, &file.id));
+        for (auto [name, cols] : {std::pair{"Data.Toltec.LoFreq", 1},
+                                 {"Data.Toltec.Is", 2}, {"Data.Toltec.Qs", 2}}) {
+            const auto values = file.values(name, 2 * block_samples * cols);
+            auto reordered = values;
+            for (kr::Index block = 0; block < 2; ++block)
+                for (kr::Index p = 0; p < steps; ++p)
+                    for (kr::Index r = 0; r < repeats; ++r)
+                        for (int c = 0; c < cols; ++c)
+                            reordered[((block * steps + p) * repeats + r) * cols + c] =
+                                values[((block * steps + steps - 1 - p) * repeats + r) * cols + c];
+            nc(nc_put_var_double(file.id, file.var(name), reordered.data()));
+        }
+    }
+    ki::ToltecAcquisition input(path);
+    const auto identified = kr::BlockIdentify({
+        .explicit_blocks = {{0, block_samples}, {block_samples, 2 * block_samples}},
+        .completion = {.last_block_complete = true}})(input);
+    const auto &index = identified;
+    const auto range = index.block_table[1].samples;
+    const auto raw = input.read_block(index, 1);
+    const auto raw_before = raw;
+    const auto sweep = kr::SweepReduce{}(raw);
+    const auto before = sweep;
+    ASSERT_GT(sweep.frequency_hz(0, 0), sweep.frequency_hz(steps - 1, 0));
+    const auto fitted = kr::SweepFitter{}(sweep);
+    ASSERT_EQ(fitted.model_params.channels, (std::vector<kr::Index>{0, 1}));
+    EXPECT_NEAR(fitted.model_params.f_out_hz(0), 500e6 + 8 + 4321, .1);
+    EXPECT_TRUE(fitted.model_params.fit_flags[1] & kr::fit_unusable);
+    EXPECT_TRUE(raw.i.isApprox(raw_before.i, 0));
+    EXPECT_TRUE(raw.q.isApprox(raw_before.q, 0));
+    EXPECT_TRUE(sweep.i.isApprox(before.i, 0));
+    EXPECT_TRUE(sweep.q.isApprox(before.q, 0));
+    EXPECT_TRUE(sweep.frequency_hz.isApprox(before.frequency_hz, 0));
+    EXPECT_TRUE(sweep.std_i.isApprox(before.std_i, 0));
+    EXPECT_TRUE(sweep.std_q.isApprox(before.std_q, 0));
+    EXPECT_TRUE((sweep.index.probe_axis.f_lo == index.probe_axis.f_lo).all());
+    EXPECT_TRUE((sweep.index.probe_axis.sample_start == index.probe_axis.sample_start).all());
+    for (kr::Index p = 0; p < steps; ++p)
+        EXPECT_EQ(sweep.bins[p].probes, (std::vector<kr::Index>{steps + p}));
+}
+
+TEST_F(ReductionIO, BlockDataBindsSelectedChannelsAndKeepsIdentifiedAxes) {
+    ki::ToltecAcquisition acquisition(raw(4));
+    auto index = kr::BlockIdentify({.indexing = {.split_resets = false}})(acquisition);
+    ASSERT_EQ(index.status.ongoing_block, 0);
+    const std::vector<kr::Index> channels{1, 0};
+    auto data = acquisition.read_block(index, 0, channels);
+    const auto result = kr::SweepReduce{}(data);
+    EXPECT_EQ(data.channels, channels);
+    EXPECT_EQ(result.channels, channels);
+    EXPECT_DOUBLE_EQ(result.i(0, 0), 3);
+    EXPECT_DOUBLE_EQ(result.i(0, 1), 2);
+    EXPECT_TRUE((data.index.probe_axis.f_lo == index.probe_axis.f_lo).all());
+    EXPECT_TRUE((data.index.chan_axis.chan == index.chan_axis.chan).all());
+    EXPECT_EQ(result.index.status.ongoing_block, index.status.ongoing_block);
+    EXPECT_THROW((void)acquisition.read_blocks(index, std::vector<kr::Index>{0, 0}), kr::Error);
+    EXPECT_THROW((void)acquisition.read_block(index, 0, std::vector<kr::Index>{4}), kr::Error);
+    auto partial = acquisition.read_block(index, 0, channels, kr::SampleRange{1, data.samples.end});
+    EXPECT_THROW((void)kr::SweepReduce{}(partial), kr::Error);
+    data.index.block_table.data_kind(0) = 8;
+    EXPECT_THROW((void)kr::SweepReduce{}(data), kr::Error);
+}
+
+TEST_F(ReductionIO, BlockIndexCannotReadAnotherAcquisitionOrAnEarlierRefresh) {
+    const auto path = raw(4);
+    ki::ToltecAcquisition acquisition(path), other(path);
+    const auto index = kr::BlockIdentify({.indexing = {.split_resets = false}})(acquisition);
+    const auto raw = acquisition.read_block(index, 0);
+    EXPECT_THROW((void)other.read_block(index, 0), kr::Error);
+    // Even unchanged extent/path cannot establish index validity after refresh.
+    acquisition.refresh();
+    EXPECT_THROW((void)acquisition.read_block(index, 0), kr::Error);
+    EXPECT_THROW((void)acquisition.status(index), kr::Error);
+    const auto current = kr::BlockIdentify({.indexing = {.split_resets = false}})(acquisition);
+    auto moved = std::move(acquisition);
+    EXPECT_NO_THROW((void)moved.read_block(current, 0));
+    // Already-read data owns its original axes and remains reducible.
+    const auto reduced = kr::SweepReduce{}(raw);
+    EXPECT_DOUBLE_EQ(reduced.i(0, 0), 2);
+    EXPECT_EQ(reduced.index.samples, index.samples);
+}
+
+TEST_F(ReductionIO, TimestreamBlockChecksDataKindAndModelChannelOrder) {
+    ki::ToltecAcquisition acquisition(raw(0));
+    const auto index = kr::BlockIdentify{}(acquisition);
+    auto data = acquisition.read_block(index, 0, {}, kr::SampleRange{1, 4});
+    auto model = acquisition.model_params_table(0);
+    const kr::TimeStreamSolver solver(model, data.channels);
+    const auto result = kr::TimestreamReduce{}(data, solver);
+    const auto expected = kr::solve_timestream(data.i, data.q, solver);
+    EXPECT_TRUE(result.x.isApprox(expected.x, 0));
+    std::reverse(data.channels.begin(), data.channels.end());
+    EXPECT_THROW((void)kr::TimestreamReduce{}(data, solver), kr::Error);
+    std::reverse(data.channels.begin(), data.channels.end());
+    data.index.block_table.data_kind(0) = 4;
+    EXPECT_THROW((void)kr::TimestreamReduce{}(data, solver), kr::Error);
 }

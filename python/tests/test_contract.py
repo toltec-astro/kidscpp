@@ -3,6 +3,7 @@ from pathlib import Path
 import gc
 import subprocess
 import sys
+import weakref
 
 import numpy as np
 import pytest
@@ -10,6 +11,9 @@ import yaml
 from kidscpp import reduce as kr
 
 FIXTURES = Path(__file__).resolve().parents[2] / "tests/conformance"
+sys.path.insert(0, str(FIXTURES))
+from block_data import block_data
+
 ACQ = yaml.safe_load((FIXTURES / "acquisition-v1.yaml").read_text())
 NUMERIC = yaml.safe_load((FIXTURES / "v1.yaml").read_text())
 
@@ -42,9 +46,9 @@ def expectations(case):
 
 
 def check_sweep(case, index, center):
-    reduce = kr.SweepReduce(kr.SweepReduceConfig(channels=case.get("selected_channels", [])))
-    result = reduce(np.asarray(case["i"], dtype=float), np.asarray(case["q"], dtype=float),
-                             index, case["channels"], np.asarray(case["tone_hz"], dtype=float), center)
+    data = block_data(index, np.asarray(case["i"], dtype=float), np.asarray(case["q"], dtype=float),
+                      case["channels"], case["tone_hz"], center, case.get("selected_channels"))
+    result = kr.SweepReduce()(data)
     expected = case["expected"]
     for name in ("i", "q", "frequency_hz"):
         match(getattr(result, name), expected[name])
@@ -178,20 +182,24 @@ def test_axis_identity_columns_reject_lossy_conversion():
         table.block.setflags(write=True)
 
 
-def test_array_boundary_requires_explicit_conversion():
+@pytest.mark.parametrize("storage", [kr.BlockData, kr.BlockView])
+def test_array_boundary_requires_explicit_conversion(storage):
     index = kr.index_sweep(np.array([100., 101., 102.]))
     x = np.arange(6.).reshape(3, 2)
     tone = np.zeros((1, 2))
+    index = block_data(index, x, x, [0, 1], tone, 100.).index
     for invalid in (x.astype(np.float32), x.astype(np.int64), np.asfortranarray(x), x[:, ::-1]):
         with pytest.raises(TypeError):
-            kr.SweepReduce()(invalid, x, index, [0, 1], tone, 100.)
+            storage(index, invalid, x, [0, 1])
+        with pytest.raises(TypeError):
+            storage(index, x, x, [0, 1], time=invalid)
     with pytest.raises(TypeError):
         kr.index_sweep(np.array([100], dtype=np.int64))
     with pytest.raises(TypeError):
         kr.inspect_packets(index, np.array([-1, 0, 1], dtype=np.int64))
-    # Borrowing read-only input is supported and no input is mutated.
+    # Both storage choices accept read-only arrays without mutating them.
     x.flags.writeable = False
-    result = kr.SweepReduce()(x, x, index, [0, 1], tone, 100.)
+    result = kr.SweepReduce()(storage(index, x, x, [0, 1]))
     np.testing.assert_array_equal(result.i, x)
 
 
@@ -213,3 +221,105 @@ def test_native_fit_uses_existing_reference_cases():
             assert fit.diagnostics.flags == int(flag)
             assert fit.f_out == pytest.approx(float(output), abs=.001, rel=0)
             np.testing.assert_allclose(fit.parameters, parameters, rtol=2e-6, atol=1e-7)
+
+
+def test_block_data_owns_arrays_and_retains_result_views():
+    i = np.array([[1., 10.], [3., 30.]])
+    q = -i.copy()
+    index = kr.index_sweep(np.array([100., 100.]), kr.IndexOptions(f_lo_center=100.))
+    index = block_data(index, i, q, [0, 1], [[7., 11.]], 100.).index
+    raw = kr.BlockData(index, i, q, [0, 1])
+    assert not np.shares_memory(raw.i, i)
+    assert not np.shares_memory(raw.q, q)
+    before = raw.i.copy()
+    i[:] = -1234.
+    np.testing.assert_array_equal(raw.i, before)
+    assert not raw.i.flags.writeable
+    view = raw.i
+    result = kr.SweepReduce()(raw)
+    del raw
+    gc.collect()
+    np.testing.assert_array_equal(view, before)
+    np.testing.assert_array_equal(result.i, [[2., 20.]])
+    np.testing.assert_array_equal(result.std_i, [[1., 10.]])
+
+
+def test_block_view_shares_offset_buffers_and_retains_owners():
+    i_owner = np.array([[0., 0.], [1., 10.], [3., 30.], [0., 0.]])
+    q_owner = -i_owner.copy()
+    time = np.array([[1000.], [1001.]])
+    i, q = i_owner[1:3], q_owner[1:3]  # contiguous subarrays with nonzero offset
+    index = kr.index_sweep(np.array([100., 100.]), kr.IndexOptions(f_lo_center=100.))
+    index = block_data(index, i, q, [0, 1], [[7., 11.]], 100.).index
+    raw = kr.BlockView(index, i, q, [0, 1], time=time)
+    assert np.shares_memory(raw.i, i)
+    assert np.shares_memory(raw.q, q)
+    assert np.shares_memory(raw.time, time)
+    for array in (raw.i, raw.q, raw.time):
+        assert not array.flags.writeable
+        with pytest.raises(ValueError):
+            array.setflags(write=True)
+    del array
+    # Mutations before a call are visible; mutation during a call is forbidden.
+    i[0] = [5., 50.]
+    result = kr.SweepReduce()(raw)
+    np.testing.assert_array_equal(result.i, [[4., 40.]])
+    np.testing.assert_array_equal(result.std_i, [[1., 10.]])
+    owners = [weakref.ref(a) for a in (i_owner, q_owner, time)]
+    del index, i, q, i_owner, q_owner, time
+    gc.collect()
+    assert all(owner() is not None for owner in owners)
+    np.testing.assert_array_equal(kr.SweepReduce()(raw).i, result.i)
+    exported = raw.i
+    del raw
+    gc.collect()
+    np.testing.assert_array_equal(exported, [[5., 50.], [3., 30.]])
+    del exported
+    gc.collect()
+    assert all(owner() is None for owner in owners)
+    np.testing.assert_array_equal(result.i, [[4., 40.]])  # output owns its data
+
+
+def test_block_view_uses_common_validation_and_handles_empty_data():
+    empty = np.empty((0, 0))
+    raw = kr.BlockView(kr.index_sweep(np.array([], dtype=float)), empty, empty, [])
+    assert raw.time is None
+    assert kr.SweepReduce()(raw).i.shape == (0, 0)
+    assert not raw.i.flags.writeable
+    i = np.ones((2, 1))
+    index = kr.index_sweep(np.array([100., 100.]))
+    index = block_data(index, i, i, [7], [[1.]], 100.).index
+    for options in ({"channels": [9]}, {"channels": [7], "time": np.ones((1, 1))},
+                    {"channels": [7], "samples": kr.SampleRange(0, 1)}):
+        with pytest.raises(kr.ReductionError):
+            kr.BlockView(index, i, i, **options)
+    partial = kr.BlockView(index, i[:1], i[:1], [7], samples=kr.SampleRange(0, 1))
+    with pytest.raises(kr.ReductionError, match="cover each selected probe"):
+        kr.SweepReduce()(partial)
+
+
+@pytest.mark.parametrize("mode", ["seq", "thr"])
+def test_timestream_reduce_accepts_borrowed_blocks(mode):
+    from kidscpp.workflow import Execution, TimestreamReduce, TimestreamReduceConfig
+    case = NUMERIC["solve"]
+    i, q = (np.asarray(case[name], dtype=float) for name in ("i", "q"))
+    index = kr.index_sweep(np.full(len(i), 100.))
+    index = block_data(index, i, q, case["channels"], np.zeros((1, i.shape[1])), 100.).index
+    columns = {name: getattr(index.block_table, name) for name in index.block_table.units}
+    columns["data_kind"] = np.array([8], dtype=np.int64)
+    index = kr.BlockIndex(index.samples, kr.BlockIndexTable(**columns), index.probe_axis, index.chan_axis)
+    borrowed = kr.BlockView(index, i, q, case["channels"])
+    owned = kr.BlockData(index, i, q, case["channels"])
+    solver = kr.TimeStreamSolver(model_params_case(), case["channels"])
+    step = TimestreamReduce(TimestreamReduceConfig(
+        case["normalization"], Execution(mode, 1 if mode == "seq" else 2, 1)))
+    result, other = step(borrowed, solver), step(owned, solver)
+    match(result.x, case["expected"]["x"])
+    match(result.r, case["expected"]["r"])
+    for name in ("x", "r", "flags"):
+        np.testing.assert_array_equal(getattr(result, name), getattr(other, name))
+    model = model_params_case()
+    other_solver = kr.TimeStreamSolver(kr.ModelParamsTable(
+        [8], model.f_in_hz, model.model, model.parameters), [8])
+    with pytest.raises(ValueError, match="block channels disagree"):
+        step(borrowed, other_solver)

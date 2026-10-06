@@ -64,7 +64,7 @@ is a separate packaging gate; the CMake builds described here are verified.
 | Module | Operations |
 | --- | --- |
 | `kidscpp.reduce` | Index samples; construct block/probe/channel tables; inspect completion and packet gaps; run `SweepReduce`; carry model schemas; construct `TimeStreamSolver`; solve I/Q to x/r |
-| `kidscpp.io` | Context-managed TolTEC NetCDF reader, snapshot refresh, raw sample windows, header and ECSV model-parameter tables |
+| `kidscpp.io` | Context-managed TolTEC NetCDF reader, explicit refresh, raw sample windows, header and ECSV model-parameter tables |
 | `kidscpp.workflow` | `BlockIdentify`, `SweepReduce`, `SweepFitter`, `TimestreamReduce`, `DataProdOutput` |
 | `kidscpp.fitting` | Gainlintrend channel fitting and complete sweep fitting, diagnostics/flags, explicit GrPPI execution settings |
 
@@ -81,14 +81,15 @@ Numerical operations borrow **CPU NumPy arrays** without hidden copies:
 - LO and channel-fit inputs: contiguous float64 vectors. Packet counters:
   contiguous uint32 vectors. Convert deliberately with `np.ascontiguousarray`.
 - Read-only inputs are supported. Inputs must remain unmodified by other
-  threads until the call returns. Numerical calls release the GIL and do not
-  retain borrowed buffers after returning.
-- Tables, options and model-parameter records are immutable snapshots.
+  threads until the call returns. Numerical calls release the GIL. Array-level
+  operations borrow buffers for the call; `BlockView` retains their owners for
+  its lifetime. Do not resize or reallocate those buffers while a view exists.
+- Tables, options and model-parameter records are immutable records.
   Constructors copy configuration arrays. Owned numerical outputs expose
   read-only NumPy views that keep their C++ owner alive, even after the original
   Python record is collected. STL vectors/maps become Python copies.
   Table identity columns require the native Eigen index dtype (`np.intp` in
-  these builds), and tone-mask columns use uint8; floating identity columns
+  these builds), and tone-mask columns use bool; floating identity columns
   are rejected rather than silently rounded or truncated.
 - NetCDF calls through this binding keep the GIL. A reader owns one handle;
   `close()` or context exit releases it. Read results survive close/refresh.
@@ -102,54 +103,64 @@ The array boundary uses explicit NumPy layout checks and an `Eigen::Map` into
 the borrowed storage. Arithmetic stays in the existing Eigen implementations.
 We avoid automatic `Eigen::Ref` stride conversions, which can hide allocations.
 
-For already resident Python data:
+For already resident Python data, construct block data from an identified native
+`BlockIndex` (with channel and probe tables) and matching arrays:
 
 ```python
 import numpy as np
 from kidscpp import reduce as kr
 
-lo = np.array([100., 100., 101., 101.])
-i = np.array([[1., 10.], [3., 30.], [5., 50.], [7., 70.]])
-q = -i
-index = kr.index_sweep(lo, kr.IndexOptions(f_lo_center=100.))
-reduce = kr.SweepReduce(kr.SweepReduceConfig(grouping=kr.SweepGrouping.dwell))
-result = reduce(i, q, index, [0, 1], np.array([[7., 11.]]), 100.)
-assert result.i.shape == (2, 2)
+def reduce_block(index, block, i, q, channels):
+    raw = kr.BlockView(index, np.ascontiguousarray(i, dtype=np.float64),
+                      np.ascontiguousarray(q, dtype=np.float64), channels,
+                      blocks=[block])
+    return kr.SweepReduce()(raw)
 ```
+
+`BlockView` retains the I/Q buffers without copying them. The explicit
+`np.ascontiguousarray` conversion above allocates only when dtype/layout require
+it; the binding rejects implicit conversions. Coordinate records and selected
+identities are copied into the Python wrapper so they remain stable. Its `.i`,
+`.q` and optional `.time` properties expose read-only views, retaining the wrapper
+and original owners. Values changed through another alias before a call are
+visible; concurrent writes during a call are forbidden.
+
+Native `read_block` returns `BlockData`, moving the read buffers into owned
+storage. `BlockData(index, i, q, channels, ...)` is also available for an explicit
+independent copy. Both types feed the same `SweepReduce` and `TimestreamReduce`
+implementations; reduced outputs own their storage. No Python installation
+needs a native extension unless this optional backend is selected.
+
+Each identified probe produces one row in its existing order, always including
+`std_i` and `std_q` (population standard deviations). There is no grouping or
+uncertainty-disable option; later visits to the same frequency stay separate.
 
 For a tune file whose last block the caller knows has finished:
 
 ```python
 from kidscpp import reduce as kr
-from kidscpp.io import ToltecReader, AcquisitionOptions
-from kidscpp.workflow import BlockIdentify, SweepFitter, Execution
+from kidscpp.io import ToltecAcquisition
+from kidscpp.workflow import BlockIdentify, BlockIdentifyConfig, SweepFitter
 
-with ToltecReader("tune.nc") as reader:
-    snapshot = BlockIdentify(AcquisitionOptions(
-        completion=kr.CompletionEvidence(last_block_complete=True)))(reader)
-    block = snapshot.status.last_complete_block
+with ToltecAcquisition("tune.nc") as acquisition:
+    index = BlockIdentify(BlockIdentifyConfig(
+        completion=kr.CompletionEvidence(last_block_complete=True)))(acquisition)
+    block = index.status.last_complete_block
     if block is None:
         raise ValueError("No complete block is available")
-    index = snapshot.index
-    reduce = kr.SweepReduce(kr.SweepReduceConfig(blocks=[block]))
-    window = kr.SampleRange(int(index.block_table.sample_start[block]),
-                            int(index.block_table.sample_end[block]))
-    samples = reader.read(window)
-    tones = index.chan_axis.f_tone.reshape(len(index.block_table), -1)
-    sweep = reduce(samples.i, samples.q, index, reader.info.channels, tones,
-                            reader.info.lo_center_hz, sample_window=window)
-fitted = SweepFitter(execution=Execution("seq", 1))(sweep)
+    raw = acquisition.read_block(index, block)
+    sweep = kr.SweepReduce()(raw)
+fitted = SweepFitter()(sweep)
 print(fitted.model_params.model.name, fitted.model_params.fit_flags)
 ```
 
 Do not assert completion merely because a file exists. Rolling callers use
 explicit completion evidence or opt into the documented coverage heuristic.
-Full channel tables describe the input layout: pass all `reader.info.channels`
-to the step, and use `SweepReduceConfig.channels` to select output channels.
-The numerical input still has the full layout; the selected sample window may
-omit other blocks. Use the acquired channel-axis rows to form `tones`: the raw
-`reader.tone_hz()` array also includes reserved header slots. Preserve caller
-channel order and all flagged rows.
+Use `read_block(index, block, channels=[5, 0])` to select/reorder raw columns;
+the original index retains all input channel/probe rows. `read_blocks` supports
+multiple blocks in acquisition order. No tone matrix is supplied to the reducer:
+frequencies derive from the identified axes. Refresh requires a new index before
+further reads. Already-read block data survives close/refresh.
 
 Model parameter names, units and count are carried by `ModelSchema`; the Python
 adapter does not invent fitted-parameter columns. Unknown schemas can be stored
@@ -157,11 +168,14 @@ and inspected. Evaluation/fitting currently supports gainlintrend only.
 
 For resident I/Q, construct `kr.TimeStreamSolver(model_params, channel_ids)`
 once and call `solver(i, q, normalization)` for each chunk. `TimestreamReduce`
-adds explicit GrPPI execution. `DataProdOutput` writes reduced sweeps or fitted
+takes `BlockData` or `BlockView` and the solver, adding explicit GrPPI execution.
+`DataProdOutput` writes reduced sweeps or fitted
 reports; its `timestream()` writer supports chunked append/finalize.
 
 `kidscpp.reduction` remains an import alias during migration. The unreleased
-`SweepPlan`/`prepare_sweep` API is removed. The serialized contract remains
+`SweepPlan`/`prepare_sweep`, `IndexedAcquisition` and `SweepReduceConfig` APIs
+are removed. Use `BlockIndex` with `BlockData` or `BlockView`. Standalone YAML uses
+`kids.reduce/1`. The serialized contract remains
 `kids.reduction/1`: existing NetCDF field names and exception code `calibration`
 remain wire-compatible even though the API uses model-parameter vocabulary.
 
@@ -200,7 +214,7 @@ It is separate from either package's normal installation/tests.
 
 **Remaining Python conformance work:** the current Python checkout has no
 matching isolated operations for the full rolling-status/packet contract,
-cross-dwell frequency coalescing, calibrated x/r inversion, or this fitting
+calibrated x/r inversion, or this fitting
 contract. Shared native fixtures cover these operations, but that does not
 establish Python parity. Extend this gate as those Python operations become
 available. Tolteca backend selection and packaging remain separate Python work;

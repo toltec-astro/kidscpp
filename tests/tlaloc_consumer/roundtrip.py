@@ -17,7 +17,7 @@ import numpy as np
 from astropy.table import Table
 from netCDF4 import Dataset
 from kidscpp import reduce as kr
-from kidscpp.io import ToltecReader
+from kidscpp.io import ToltecAcquisition
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "conformance"))
 from tune_acquisition import create_empty, append_rows
@@ -31,7 +31,7 @@ def call(args, **kwargs):
 
 
 def check_header(path, reports):
-    with ToltecReader(path) as reader:
+    with ToltecAcquisition(path) as reader:
         for slot, expected in enumerate(reports):
             model = reader.model_params_table(slot)
             descriptor = expected.meta["model_schema"]
@@ -69,7 +69,7 @@ def main():
         handoff = output / "targ_freqs.dat"
         link = root / "toltec0.nc"
         # The previous model comes from the actual recorded first header slot.
-        with ToltecReader(template) as reader, Dataset(template) as source:
+        with ToltecAcquisition(template) as reader, Dataset(template) as source:
             old = reader.model_params_table(0)
             previous = Table({"chan": np.asarray(old.channels, dtype=np.int64),
                               "f_in": old.f_in_hz, "f_out": old.f_out_hz,
@@ -162,7 +162,7 @@ def main():
         append_rows(template, future, range(3540), populated_slots=2, copy_models=False)
         call([args.bridge.resolve(), future, *(path for _, path in future_reports)])
         check_header(future, [table for table, _ in future_reports])
-        with ToltecReader(future) as reader:
+        with ToltecAcquisition(future) as reader:
             try:
                 kr.TimeStreamSolver(reader.model_params_table(1), reader.info.channels)
             except kr.ReductionError as error:
