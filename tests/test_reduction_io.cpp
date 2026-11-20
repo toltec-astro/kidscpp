@@ -6,6 +6,7 @@
 #include <kids/reduce/workflow.h>
 #include <netcdf.h>
 #include <random>
+#include <source_location>
 #include <tula/ecsv/table.h>
 #include <yaml-cpp/yaml.h>
 
@@ -21,9 +22,9 @@ template <typename F> void expect_error(kr::ErrorCode code, F action) {
         EXPECT_EQ(error.code(), code) << error.what();
     }
 }
-void nc(int status) {
+void nc(int status, const std::source_location &where=std::source_location::current()) {
     if (status != NC_NOERR) {
-        throw std::runtime_error(nc_strerror(status));
+        throw std::runtime_error(std::to_string(where.line())+": "+nc_strerror(status));
     }
 }
 struct File {
@@ -52,14 +53,46 @@ struct File {
         return out;
     }
 };
+// Encode the same ECSV header used by the standalone model report.
+void model_header(const File &f, int block, double accumlen,
+                  kr::ModelSchema schema=kr::S21WithGainLinTrend::schema()) {
+    YAML::Node header;
+    header["delimiter"]=" ";
+    header["meta"]["schema"]="kids.fit/1";
+    header["meta"]["Header.Toltec.AccumLen"]=accumlen;
+    header["meta"]["model_schema"]["name"]=schema.name;
+    header["meta"]["model_schema"]["version"]=schema.version;
+    std::vector<std::string> names{"chan", "f_in"};
+    header["datatype"].push_back(tula::ecsv::make_column_node<std::int64_t>("chan"));
+    auto input=tula::ecsv::make_column_node<double>("f_in"); input["unit"]="Hz";
+    header["datatype"].push_back(input);
+    for (const auto &p:schema.parameters) {
+        YAML::Node parameter; parameter["name"]=p.name; parameter["unit"]=p.unit;
+        header["meta"]["model_schema"]["parameters"].push_back(parameter);
+        auto col=tula::ecsv::make_column_node<double>(p.name);
+        if (!p.unit.empty()) col["unit"]=p.unit;
+        header["datatype"].push_back(col); names.push_back(p.name);
+    }
+    for (const auto *name:{"f_out","flag"}) {
+        auto col=tula::ecsv::make_column_node<double>(name);
+        if (std::string(name)=="f_out") col["unit"]="Hz";
+        header["datatype"].push_back(col); names.push_back(name);
+    }
+    std::ostringstream text;
+    tula::ecsv::spec::dump_yaml_header(text,header);
+    for (std::size_t i=0;i<names.size();++i) text<<(i?" ":"")<<names[i];
+    text<<'\n';
+    const auto encoded=text.str(), attr="ecsv_header_"+std::to_string(block);
+    nc(nc_put_att_text(f.id,f.var("Header.Toltec.ModelParams"),attr.c_str(),encoded.size(),encoded.data()));
+}
 struct ReductionIO : testing::Test {
     std::filesystem::path dir = std::filesystem::temp_directory_path() /
                                 ("kidscpp-test-" + std::to_string(std::random_device{}()));
     void SetUp() override { ASSERT_TRUE(std::filesystem::create_directory(dir)); }
     void TearDown() override { std::filesystem::remove_all(dir); }
     std::filesystem::path raw(int kind = 1, bool packed = false, bool optional_tones = true,
-                              int nsamples = 7, bool packet_time = false) {
-        auto path = dir / "input.nc";
+                              int nsamples = 7, bool packet_time = false, bool model_only = false) {
+        auto path = dir / (model_only ? "input_kids_model_stub.nc" : "input.nc");
         File f;
         nc(nc_create(path.c_str(), NC_NETCDF4 | NC_NOCLOBBER, &f.id));
         auto dim = [&](const char *name, std::size_t n) {
@@ -68,7 +101,7 @@ struct ReductionIO : testing::Test {
             return d;
         };
         int sample = dim("sample", nsamples), channel = dim("channel", 2), block = dim("block", 2);
-        int param = dim("param", 14), name = dim("name", 16), time = dim("time_field", packet_time ? 6 : 2);
+        int param = dim("param", 15), name = dim("name", 16), time = dim("time_field", packet_time ? 6 : 2);
         auto var = [&](const char *name, nc_type type, std::initializer_list<int> dims) {
             int v;
             nc(nc_def_var(f.id, name, type, dims.size(), dims.begin(), &v));
@@ -86,11 +119,10 @@ struct ReductionIO : testing::Test {
         scalar("Header.Toltec.LoCenterFreq", 100);
         scalar("Header.Toltec.AccumLen", 12);
         scalar("Header.Toltec.SampleFreq", 488);
-        scalar("Header.Toltec.ModelParamsAccumLen", 8);
         scalar("Header.Toltec.NumSweepSteps", 2);
         scalar("Header.Toltec.NumSamplesPerSweepStep", 2);
-        int iv = var("Data.Toltec.Is", NC_DOUBLE, {sample, channel});
-        int qv = var("Data.Toltec.Qs", NC_DOUBLE, {sample, channel});
+        int iv = var(model_only ? "unused_i" : "Data.Toltec.Is", NC_DOUBLE, {sample, channel});
+        int qv = var(model_only ? "unused_q" : "Data.Toltec.Qs", NC_DOUBLE, {sample, channel});
         std::vector<double> i(2 * nsamples), q(2 * nsamples), ts((packet_time ? 6 : 2) * nsamples);
         for (int k = 0; k < 2 * nsamples; ++k) {
             i[k] = k + 1;
@@ -132,25 +164,31 @@ struct ReductionIO : testing::Test {
         }
         fields.emplace_back("f_out");
         fields.emplace_back("flag");
-        std::vector<char> names(14 * 16, 0);
-        for (int p = 0; p < 14; ++p) {
+        fields.emplace_back("chan");
+        std::vector<char> names(15 * 16, 0);
+        for (int p = 0; p < 15; ++p) {
             std::copy(fields[p].begin(), fields[p].end(), names.begin() + 16 * p);
         }
         nc(nc_put_var_text(f.id, var("Header.Toltec.ModelParamsHeader", NC_CHAR, {param, name}),
                            names.data()));
         const double params[]{101, 100, 2, 4, 100, 2, 1, 0, 0, 0, 0, 0, 0, 0};
-        std::vector<double> values(2 * 14 * 2);
+        std::vector<double> values(2 * 15 * 2);
         for (int b = 0; b < 2; ++b) {
-            for (int p = 0; p < 14; ++p) {
+            for (int p = 0; p < 15; ++p) {
                 for (int c = 0; c < 2; ++c) {
-                    values[(b * 14 + p) * 2 + c] = p == 12 ? 100 + tones[b * 2 + c]
-                                                                  : p == 13 ? b * 256 : params[p];
+                    values[(b * 15 + p) * 2 + c] = p == 12 ? 100 + tones[b * 2 + c]
+                                                                  : p == 13 ? b * 256 : p == 14 ? c : params[p];
                 }
             }
         }
         nc(nc_put_var_double(f.id,
                              var("Header.Toltec.ModelParams", NC_DOUBLE, {block, param, channel}),
                              values.data()));
+        if (model_only)
+            for (const auto *name:{"Master","TargSweepObsNum","TargSweepSubObsNum","TargSweepScanNum","DriveAtten","SenseAtten"})
+                scalar((std::string("Header.Toltec.")+name).c_str(),1);
+        model_header(f, 0, 8);
+        model_header(f, 1, 8);
         return path;
     }
     std::filesystem::path synthetic_tune() {
@@ -1106,8 +1144,8 @@ TEST_F(ReductionIO, NetcdfSlotDescriptorOverridesLegacyModelInference) {
     {
         File f;
         nc(nc_open(input.c_str(), NC_WRITE, &f.id));
-        const std::string schema = "{name: FutureModel, version: 7, parameters: [{name: Qr, unit: ''}, {name: A, unit: ''}]}";
-        nc(nc_put_att_text(f.id, f.var("Header.Toltec.ModelParams"), "model_schema_1", schema.size(), schema.data()));
+        nc(nc_del_att(f.id,f.var("Header.Toltec.ModelParams"),"ecsv_header_0"));
+        model_header(f,1,8,{"FutureModel",7,{{"Qr",""},{"A",""}}});
     }
     ki::ToltecAcquisition reader(input);
     EXPECT_EQ(reader.read_model_params_header(0).model, kr::S21WithGainLinTrend::schema());
@@ -1305,11 +1343,8 @@ TEST_F(ReductionIO, TimestreamModelsBelongToBlocksEvenWithIdenticalChannelIds) {
         const std::size_t start[]{1, 1 + kr::S21WithGainLinTrend::normI, 0}, count[]{1, 1, 2};
         const double gain[]{2, 2}, accumlen[]{8, 16};
         nc(nc_put_vara_double(file.id, file.var("Header.Toltec.ModelParams"), start, count, gain));
-        nc(nc_rename_var(file.id, file.var("Header.Toltec.ModelParamsAccumLen"), "unused_accumlen"));
-        int block, var;
-        nc(nc_inq_dimid(file.id, "block", &block));
-        nc(nc_def_var(file.id, "Header.Toltec.ModelParamsAccumLen", NC_DOUBLE, 1, &block, &var));
-        nc(nc_put_var_double(file.id, var, accumlen));
+        model_header(file, 0, accumlen[0]);
+        model_header(file, 1, accumlen[1]);
     }
     ki::ToltecAcquisition acquisition(path);
     const kr::BlockIdentify identify({.explicit_blocks = {{0, 3}, {3, 7}}});
@@ -1486,26 +1521,21 @@ TEST_F(ReductionIO, StubModelGroupsPreserveSlotsNormalizationAndTargetGuards) {
             nc(nc_put_var_double(f.id, v, &value));
         }
     }
-    std::filesystem::copy_file(path, stub);
+    ASSERT_EQ(raw(4,false,true,7,false,true),stub);
     {
         File f;
         nc(nc_open(stub.c_str(), NC_WRITE, &f.id));
         YAML::Node target(YAML::NodeType::Sequence);
         for (const auto &name : matches) target.push_back("Header.Toltec." + name);
         const auto names = YAML::Dump(target);
-        const std::string fields = "[Header.Toltec.ModelParams, Header.Toltec.ModelParamsHeader, Header.Toltec.ModelParamsAccumLen]";
+        const std::string fields = "[Header.Toltec.ModelParams, Header.Toltec.ModelParamsHeader]";
         nc(nc_put_att_text(f.id, NC_GLOBAL, "tolteca_stub_match", names.size(), names.data()));
         nc(nc_put_att_text(f.id, NC_GLOBAL, "tolteca_stub_fields", fields.size(), fields.data()));
-        nc(nc_rename_var(f.id, f.var("Data.Toltec.Is"), "unused_i"));
-        nc(nc_rename_var(f.id, f.var("Data.Toltec.Qs"), "unused_q"));
         const std::size_t start[]{1, 1 + kr::S21WithGainLinTrend::normI, 0}, count[]{1, 1, 2};
         const double gain[]{3, 3}, accumlen[]{8, 16};
         nc(nc_put_vara_double(f.id, f.var("Header.Toltec.ModelParams"), start, count, gain));
-        nc(nc_rename_var(f.id, f.var("Header.Toltec.ModelParamsAccumLen"), "unused_accumlen"));
-        int block, v;
-        nc(nc_inq_dimid(f.id, "block", &block));
-        nc(nc_def_var(f.id, "Header.Toltec.ModelParamsAccumLen", NC_DOUBLE, 1, &block, &v));
-        nc(nc_put_var_double(f.id, v, accumlen));
+        model_header(f, 0, accumlen[0]);
+        model_header(f, 1, accumlen[1]);
     }
     // Hypothetical two-timestream acquisition: the existing explicit-boundary
     // API supplies acquired extents; header capacity alone must not create blocks.
@@ -1568,13 +1598,6 @@ TEST_F(ReductionIO, StubModelGroupsPreserveSlotsNormalizationAndTargetGuards) {
         File f;
         nc(nc_open(path.c_str(), NC_WRITE, &f.id));
         nc(nc_rename_var(f.id, f.var("Header.Toltec.ModelParamsHeader"), "unused_header"));
-    }
-    // A normalization value alone is a partial group, not a defaultable model.
-    EXPECT_THROW((void)ki::read_model_params_header(path, 1, {{stub, ki::StubMode::default_}}), kr::Error);
-    {
-        File f;
-        nc(nc_open(path.c_str(), NC_WRITE, &f.id));
-        nc(nc_rename_var(f.id, f.var("Header.Toltec.ModelParamsAccumLen"), "unused_accumlen"));
     }
     EXPECT_TRUE(ki::read_model_params_header(path, 1, {{stub, ki::StubMode::default_}}).parameters.isApprox(header_only.parameters, 0));
     {

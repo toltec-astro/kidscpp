@@ -1,6 +1,7 @@
 #pragma once
 #include <kids/data/model_params.h>
 #include <set>
+#include <numbers>
 #include <yaml-cpp/yaml.h>
 
 namespace kids::io::detail {
@@ -36,8 +37,8 @@ read_joint_models(const YAML::Node &node) {
   for (const auto &g : node["groups"]) {
     const std::set<std::string> names{
         "group_id",     "gain_family", "channels",    "resonator_ids",
-        "probes",       "fr",          "r",           "gain_re",
-        "gain_im",      "coupling_re", "coupling_im", "iq_covariance",
+        "probes",       "fr",          "r",           "gain_model",
+        "a_nl", "nonlinear_branch",      "coupling_re", "coupling_im", "iq_covariance",
         "noise_source", "fit_flag",    "rank_rtol",   "condition_max"};
     if (!g.IsMap() || g.size() != names.size())
       throw Error(ErrorCode::model_params, "invalid joint calibration fields");
@@ -53,11 +54,39 @@ read_joint_models(const YAML::Node &node) {
     cal.model.probes = vector(g["probes"]);
     cal.model.fr = vector(g["fr"]);
     cal.model.r = vector(g["r"]);
-    auto re = vector(g["gain_re"]), im = vector(g["gain_im"]);
-    if (re.size() != im.size())
-      throw Error(ErrorCode::model_params, "joint gain axes differ");
-    cal.model.gain =
-        re.cast<std::complex<double>>() + std::complex<double>(0, 1) * im;
+    if (m == 0 || n == 0 || cal.model.probes.size()!=m || cal.model.fr.size()!=n || cal.model.r.size()!=n)
+      throw Error(ErrorCode::model_params,"invalid joint model axes");
+    const auto gain = g["gain_model"];
+    const std::set<std::string> gain_names = cal.gain_family == "affine"
+      ? std::set<std::string>{"f_g","H0_re","H0_im","H1_re","H1_im"}
+      : std::set<std::string>{"f_g","H0_re","H0_im","gain_a","tau"};
+    if (!gain.IsMap() || gain.size()!=gain_names.size())
+      throw Error(ErrorCode::model_params,"invalid gain fields");
+    for (const auto &entry:gain)
+      if (!gain_names.contains(entry.first.as<std::string>()))
+        throw Error(ErrorCode::model_params,"unknown gain field");
+    const auto fg = vector(gain["f_g"]);
+    auto re = vector(gain["H0_re"]), im = vector(gain["H0_im"]);
+    if (fg.size()!=m || re.size()!=m || im.size()!=m || !fg.allFinite() || !re.allFinite() || !im.allFinite())
+      throw Error(ErrorCode::model_params,"invalid joint gain model");
+    cal.model.gain = re.cast<std::complex<double>>() + std::complex<double>(0,1)*im;
+    if (cal.gain_family == "affine") {
+      re=vector(gain["H1_re"]); im=vector(gain["H1_im"]);
+      if (re.size()!=m || im.size()!=m || !re.allFinite() || !im.allFinite()) throw Error(ErrorCode::model_params,"invalid gain slope axes");
+      for (std::size_t k=0;k<m;++k)
+        cal.model.gain(k)+=std::complex<double>(re(k),im(k))*(cal.model.probes(k)-fg(k));
+    } else if (cal.gain_family == "delay") {
+      re=vector(gain["gain_a"]); im=vector(gain["tau"]);
+      if (re.size()!=m || im.size()!=m || !re.allFinite() || !im.allFinite()) throw Error(ErrorCode::model_params,"invalid gain delay axes");
+      for (std::size_t k=0;k<m;++k)
+        cal.model.gain(k)*=std::exp(std::complex<double>(re(k),-2*std::numbers::pi*im(k))*(cal.model.probes(k)-fg(k)));
+    } else throw Error(ErrorCode::model_params,"invalid gain family");
+    const auto strength=vector(g["a_nl"]);
+    if (strength.size()!=n || cal.model.r.size()!=n || !strength.allFinite() || (strength.array()<0).any())
+      throw Error(ErrorCode::model_params,"invalid nonlinear strength");
+    cal.model.b=(2*strength.array()*cal.model.r.array().cube()).matrix();
+    cal.model.nonlinear_branch=g["nonlinear_branch"].as<std::string>();
+    cal.report_model=YAML::Dump(g);
     cal.model.coupling =
         matrix(g["coupling_re"], m, n).cast<std::complex<double>>() +
         std::complex<double>(0, 1) * matrix(g["coupling_im"], m, n);

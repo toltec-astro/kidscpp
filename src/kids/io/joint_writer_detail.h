@@ -51,7 +51,7 @@ void append_joint(Writer &file, int sample_dimension, Index start,
   int r = var("joint_r", NC_DOUBLE, {sample_dimension, rd}),
       fr = var("joint_fr", NC_DOUBLE, {sample_dimension, rd});
   int x = var("joint_x", NC_DOUBLE, {sample_dimension, ad}),
-      flags = var("joint_flags", NC_BYTE, {sample_dimension, gd});
+      flags = var("joint_flags", NC_USHORT, {sample_dimension, gd});
   int norm = var("joint_residual_norm", NC_DOUBLE, {sample_dimension, gd});
   int sr = var("joint_sample_rank", NC_INT, {sample_dimension, gd});
   int sc = var("joint_sample_condition", NC_DOUBLE, {sample_dimension, gd});
@@ -69,8 +69,8 @@ void append_joint(Writer &file, int sample_dimension, Index start,
   for (int v : {flags, quality}) {
     text(v, "flag_meanings",
          "nonfinite_input singular_response nonfinite_output invalid_model "
-         "recovery_failed condition_high");
-    const std::vector<double> masks{1, 2, 4, 8, 16, 32};
+         "recovery_failed condition_high residual_high ambiguous_solution outside_domain iteration_limit stalled unstable_response");
+    const std::vector<double> masks{1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048};
     file.numbers(v, "flag_masks", masks);
   }
   std::string meanings;

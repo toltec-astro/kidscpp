@@ -16,7 +16,8 @@ namespace kids::reduce {
 struct BlockIndex;
 /// Physical response at fixed probes; IQ covariance orders all I then all Q.
 struct JointModel {
-  Eigen::VectorXd probes, fr, r;
+  Eigen::VectorXd probes, fr, r, b;
+  std::string nonlinear_branch{"unique"};
   Eigen::VectorXcd gain;
   Eigen::MatrixXcd coupling;
   Matrix iq_covariance;
@@ -24,6 +25,7 @@ struct JointModel {
 /// One complete calibration-scoped group; no primary-resonator assignment.
 struct JointCalibration {
   std::string group_id, gain_family, noise_source;
+  std::string report_model; ///< Complete group from the ECSV report metadata.
   std::vector<Index> channels;
   std::vector<std::string> resonator_ids;
   JointModel model;

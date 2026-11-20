@@ -18,7 +18,7 @@
 
 namespace kids::reduce {
 
-/// Per-channel inverse validity; distinct from opaque source fitting flags.
+/// Per-channel solving validity; distinct from opaque source fitting flags.
 enum ModelFlag : std::uint8_t {
   model_good = 0, ///< No model validity issue.
   nonphysical_model = 1, ///< Physical checks fail; a computable inverse may remain valid.
@@ -80,6 +80,10 @@ enum SampleFlag : std::uint16_t {
   invalid_model = 8,
   recovery_failed = 16, ///< Joint iteration did not converge in its physical domain.
   condition_high = 32, ///< Full-rank response exceeds the configured condition limit.
+  residual_high = 64,
+  ambiguous_solution = 128,
+  iteration_limit = 512,
+  stalled = 1024,
   outside_domain = 256, ///< Nonpositive physical loss or intrinsic resonance frequency.
   unstable_response = 2048 ///< Fixed-b stationary derivative is nonpositive.
 };
@@ -97,7 +101,7 @@ struct JointTimeStreamResult {
   Matrix r, fr, x, covariance;
   Eigen::VectorXd residual_norm, sample_condition, singular_values, noise_amplification;
   Eigen::VectorXi sample_rank;
-  Eigen::Array<std::uint8_t, Eigen::Dynamic, 1> flags;
+  Eigen::Array<std::uint16_t, Eigen::Dynamic, 1> flags;
   Index rank{};
   double condition{};
   std::uint8_t calibration_flags{};

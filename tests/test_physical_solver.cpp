@@ -65,6 +65,7 @@ JointModel pair_model() {
 }
 TEST(JointSolver, RecoversBothStatesAndRejectsMissingInformation) {
   auto model = pair_model();
+  model.coupling(0,1)=model.coupling(1,0)=0; // uniquely observable reference fixture
   JointTimeStreamSolver solver(model);
   EXPECT_EQ(solver.rank(), 4);
   EXPECT_LT(solver.condition(), 20);
@@ -100,14 +101,14 @@ TEST(JointSolver, RecoversBothStatesAndRejectsMissingInformation) {
   EXPECT_TRUE(std::isnan(failed.r(0, 0)));
 }
 
-TEST(PhysicalSolver, UnusableSourceFlagForbidsOtherwiseComputableInverse) {
+TEST(PhysicalSolver, JointRoutingFlagForbidsIndependentSolving) {
   ModelParamsTable model;
   model.channels = {0};
   model.f_in_hz = Eigen::VectorXd::Constant(1, 500e6);
   model.model = KidsSweepWithAffineGain::schema();
   model.parameters.resize(1, 9);
   model.parameters << 500e6, 500e6, 2e-5, 1e-5, 0., 1., 0., 0., 0.;
-  model.fit_flags = {fit_joint_required | fit_unusable};
+  model.fit_flags = {fit_joint_required};
   auto result =
       solve_timestream(Matrix::Constant(1, 1, 0.5), Matrix::Zero(1, 1),
                        TimeStreamSolver(model, model.channels));
@@ -117,6 +118,7 @@ TEST(PhysicalSolver, UnusableSourceFlagForbidsOtherwiseComputableInverse) {
 
 TEST(JointSolver, ConditioningWarningRetainsResultsAndConditionalNoise) {
   auto model = pair_model();
+  model.coupling(0,1)=model.coupling(1,0)=0;
   JointTimeStreamSolver solver(model, 1e-8, 1.01);
   EXPECT_EQ(solver.flags(), condition_high);
   EXPECT_TRUE(solver.covariance().allFinite());
@@ -145,11 +147,11 @@ TEST(JointConsumer, LabelsSelectionsAndSourceVetoSurvivePreparedCalibration) {
   table.channels = {17, 3};
   table.model = KidsSweepWithAffineGain::schema();
   auto model = pair_model();
+  model.coupling(0,1)=model.coupling(1,0)=0;
   table.f_in_hz = model.probes;
   table.parameters =
       Matrix::Constant(2, 9, std::numeric_limits<double>::quiet_NaN());
-  table.fit_flags = {fit_unusable | fit_joint_required,
-                     fit_unusable | fit_joint_required};
+  table.fit_flags = {fit_joint_required, fit_joint_required};
   JointCalibration group;
   group.group_id = "pair";
   group.gain_family = "affine";
@@ -195,7 +197,7 @@ TEST(JointConsumer, LabelsSelectionsAndSourceVetoSurvivePreparedCalibration) {
 }
 
 
-TEST(PhysicalSolver, FixedDriveInverseRecoversLoadingAndRejectsUnstableSamples) {
+TEST(PhysicalSolver, FixedDriveSolvingRecoversLoadingAndRejectsUnstableSamples) {
   for (bool delay : {false, true}) {
     ModelParamsTable model;
     model.channels = {17};
@@ -223,5 +225,46 @@ TEST(PhysicalSolver, FixedDriveInverseRecoversLoadingAndRejectsUnstableSamples) 
     EXPECT_TRUE(std::isnan(result.r(3,0)));
     model.parameters(0,9)=-b;
     EXPECT_EQ(solve_timestream(i,q,TimeStreamSolver(model,model.channels)).flags(0,0),invalid_model);
+  }
+}
+
+TEST(JointSolver, CompetingSolutionsRemainAmbiguousDespiteFullReferenceRank) {
+  auto model=pair_model();
+  JointTimeStreamSolver solver(model);
+  Eigen::VectorXd response; Matrix jac;
+  solver.response(Eigen::VectorXd::Zero(4),response,jac);
+  Matrix i=response.head(2).transpose(),q=response.tail(2).transpose();
+  const auto solved=solver.solve(i,q);
+  EXPECT_EQ(solver.rank(),4);
+  EXPECT_EQ(solved.flags(0),ambiguous_solution);
+  EXPECT_TRUE(solved.r.array().isNaN().all());
+}
+
+TEST(JointSolver, OverdeterminedNonlinearStatesUseFixedDriveAndFullJacobian) {
+  JointModel model;
+  model.probes.resize(3); model.probes<<500e6,500.03e6,500.06e6;
+  model.fr.resize(2); model.fr<<500.005e6,500.025e6;
+  model.r.resize(2); model.r<<3e-5,4e-5;
+  model.b=(2*.4*model.r.array().cube()).matrix();
+  model.gain.resize(3); model.gain<<std::complex<double>(2,3),std::complex<double>(3,-2),std::complex<double>(4,1);
+  model.coupling.resize(3,2);
+  model.coupling<<std::complex<double>(2e-5,1e-6),std::complex<double>(1e-5,-1e-6),
+    std::complex<double>(1e-5,2e-6),std::complex<double>(2e-5,1e-6),
+    std::complex<double>(3e-5,2e-6),std::complex<double>(.4e-5,-1e-6);
+  model.iq_covariance=Matrix::Identity(6,6)*1e-6;
+  JointTimeStreamSolver solver(model);
+  Eigen::VectorXd state(4),response; state<<.02,.03,.01,-.02; Matrix jac;
+  solver.response(state,response,jac);
+  for(Index j=0;j<4;++j) {
+    auto lo=state.eval(),hi=state.eval();lo(j)-=1e-5;hi(j)+=1e-5;
+    Eigen::VectorXd a,b;Matrix unused;solver.response(lo,a,unused);solver.response(hi,b,unused);
+    EXPECT_TRUE(jac.col(j).isApprox((b-a)/(2e-5),3e-5));
+  }
+  Matrix i=response.head(3).transpose(),q=response.tail(3).transpose();
+  const auto solved=solver.solve(i,q);
+  EXPECT_EQ(solved.flags(0),valid);
+  for(Index j=0;j<2;++j) {
+    EXPECT_NEAR(solved.r(0,j),model.r(j)*(1+state(2*j)),1e-12);
+    EXPECT_NEAR(solved.fr(0,j),model.fr(j)*(1+2*model.r(j)*state(2*j+1)),.02);
   }
 }

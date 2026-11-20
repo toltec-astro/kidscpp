@@ -5,6 +5,8 @@
 #include <atomic>
 #include <csv_parser/parser.hpp>
 #include <fstream>
+#include <sstream>
+#include <iomanip>
 #include <numbers>
 #include <tula/ecsv/hdr.h>
 #include <unordered_map>
@@ -14,6 +16,7 @@
 namespace kids::io {
 using namespace reduce;
 using detail::check;
+static ModelParamsTable read_model_report(std::istream &, const std::string &, std::span<const Index>);
 
 namespace {
 std::atomic<std::uint64_t> next_source_token{1};
@@ -28,8 +31,7 @@ std::uint32_t fit_flag(double value) {
 
 namespace {
 const std::set<std::string> model_variables{
-    "Header.Toltec.ModelParams", "Header.Toltec.ModelParamsHeader",
-    "Header.Toltec.ModelParamsAccumLen"};
+    "Header.Toltec.ModelParams", "Header.Toltec.ModelParamsHeader"};
 
 std::set<std::string> stub_names(const detail::NcFile &file, const char *attribute) {
     auto text = file.text_attribute(NC_GLOBAL, attribute);
@@ -686,6 +688,40 @@ ModelParamsTable read_header_model(const detail::NcFile &f, const std::string &s
     const std::size_t start[]{static_cast<std::size_t>(b), 0, 0}, count[]{1, shape[1], shape[2]};
     check(nc_get_vara_double(f.id, v, start, count, values.data()));
     f.decode(v, {values.data(), static_cast<std::size_t>(values.size())});
+    if (auto encoded=f.text_attribute(v,("ecsv_header_"+std::to_string(b)).c_str()); encoded && !encoded->empty()) {
+        std::istringstream descriptor(*encoded);
+        auto header=tula::ecsv::ECSVHeader::read(descriptor);
+        std::ostringstream text;
+        text << *encoded;
+        if (encoded->back()!='\n') text << '\n';
+        text << std::setprecision(17);
+        for (std::size_t c=0;c<shape[2];++c) {
+            for (std::size_t p=0;p<header.size();++p) {
+                const auto &name=header.cols()[p].name;
+                if (!columns.contains(name)) throw Error(ErrorCode::model_params,"ECSV header column is absent from model values");
+                const auto value=values(columns.at(name),c);
+                const auto &type=header.cols()[p].datatype;
+                if (type.starts_with("int") || type.starts_with("uint")) {
+                    const bool sign=type.starts_with("int");
+                    const auto bits=std::stoi(type.substr(sign?3:4));
+                    if (!std::isfinite(value) || std::trunc(value)!=value || std::abs(value)>9007199254740992. ||
+                        value<(sign?-std::pow(2.,bits-1):0.) || value>=(sign?std::pow(2.,bits-1):std::pow(2.,bits)))
+                        throw Error(ErrorCode::model_params,"unrepresentable integer model cell");
+                } else if (type=="float32") {
+                    if (std::isfinite(value) && std::abs(value)>std::numeric_limits<float>::max())
+                        throw Error(ErrorCode::model_params,"unrepresentable float32 model cell");
+                } else if (type!="float64") throw Error(ErrorCode::model_params,"model ECSV columns must be scalar numeric");
+                if (p) text << header.delimiter();
+                text << value;
+            }
+            text << '\n';
+        }
+        std::istringstream input(text.str());
+        auto cal=read_model_report(input,source+"#Header.Toltec.ModelParams["+std::to_string(b)+"]",{});
+        if (cal.channels != std::vector<Index>(channels.begin(),channels.end()))
+            throw Error(ErrorCode::selection,"model report channel order differs from acquisition");
+        return cal;
+    }
     auto row = [&](std::string_view name) {
         auto it = columns.find(std::string(name));
         if (it == columns.end()) {
@@ -696,10 +732,6 @@ ModelParamsTable read_header_model(const detail::NcFile &f, const std::string &s
     ModelParamsTable cal;
     cal.model = S21WithGainLinTrend::schema(); // legacy header profile
     cal.channels.assign(channels.begin(), channels.end());
-    if (auto schema = f.text_attribute(v, ("model_schema_" + std::to_string(b)).c_str()); schema && !schema->empty())
-        cal.model = detail::read_model_schema(YAML::Load(*schema));
-    if (auto groups = f.text_attribute(v, ("joint_models_" + std::to_string(b)).c_str()); groups && !groups->empty())
-        cal.joint_models = detail::read_joint_models(YAML::Load(*groups));
     // Files predating explicit schemas use the v1 gainlintrend profile.
     cal.parameters.resize(shape[2], cal.model.parameters.size());
     cal.f_in_hz = row("f_in").transpose();
@@ -713,20 +745,6 @@ ModelParamsTable read_header_model(const detail::NcFile &f, const std::string &s
         cal.parameters.col(p) = row(cal.model.parameters[p].name).transpose();
     }
     cal.source = source + "#Header.Toltec.ModelParams[" + std::to_string(b) + "]";
-    if (auto a = f.maybe_var("Header.Toltec.ModelParamsAccumLen")) {
-        const auto dims = f.shape(*a);
-        if (detail::elements(dims) == 1) {
-            cal.accumlen = f.scalar("Header.Toltec.ModelParamsAccumLen");
-        } else if (dims == std::vector<std::size_t>{shape[0]}) {
-            const std::size_t slot = b;
-            double value;
-            check(nc_get_var1_double(f.id, *a, &slot, &value));
-            f.decode(*a, {&value, 1});
-            cal.accumlen = value;
-        } else {
-            throw Error(ErrorCode::shape, "model accumulation length must be scalar or per header slot");
-        }
-    }
     return cal;
 }
 } // namespace
@@ -752,9 +770,12 @@ ModelParamsTable read_model_params_header(const std::filesystem::path &source, I
 ModelParamsTable read_model_params_ecsv(const std::filesystem::path &path,
                                   std::span<const Index> positional) {
     std::ifstream input(path);
-    if (!input) {
-        throw Error(ErrorCode::input, "cannot open model_params: " + path.string());
-    }
+    if (!input) throw Error(ErrorCode::input,"cannot open model_params: "+path.string());
+    return read_model_report(input,std::filesystem::absolute(path).string(),positional);
+}
+
+static ModelParamsTable read_model_report(std::istream &input, const std::string &source,
+                                         std::span<const Index> positional) {
     auto header = tula::ecsv::ECSVHeader::read(input);
     if (header.delimiter() != ' ' && header.delimiter() != ',') {
         throw Error(ErrorCode::input, "ECSV delimiter must be space or comma");
@@ -771,8 +792,8 @@ ModelParamsTable read_model_params_ecsv(const std::filesystem::path &path,
             throw Error(ErrorCode::model_params, "missing ECSV column: " + std::string(name));
         }
         const auto &col = header.cols()[it->second];
-        if (col.subtype || (col.datatype != "float64" && col.datatype != "float32" &&
-                            col.datatype != "int64" && col.datatype != "int32")) {
+        const std::set<std::string> numeric{"float64","float32","int8","int16","int32","int64","uint8","uint16","uint32","uint64"};
+        if (col.subtype || !numeric.contains(col.datatype)) {
             throw Error(ErrorCode::model_params,
                         "model_params columns must be scalar numeric values: " + std::string(name));
         }
@@ -822,7 +843,7 @@ ModelParamsTable read_model_params_ecsv(const std::filesystem::path &path,
                         "cannot combine chan/channel_id and positional ECSV alignment");
         }
         id = column(columns.contains("chan") ? "chan" : "channel_id");
-        if (header.cols()[*id].datatype != "int64" && header.cols()[*id].datatype != "int32") {
+        if (!header.cols()[*id].datatype.starts_with("int") && !header.cols()[*id].datatype.starts_with("uint")) {
             throw Error(ErrorCode::selection, "chan/channel_id must have an integer ECSV datatype");
         }
     } else if (positional.empty()) {
@@ -917,7 +938,7 @@ ModelParamsTable read_model_params_ecsv(const std::filesystem::path &path,
     } else if (!header.meta().IsNull()) {
         throw Error(ErrorCode::input, "unsupported ECSV metadata");
     }
-    cal.source = std::filesystem::absolute(path).string();
+    cal.source = source;
     return cal;
 }
 } // namespace kids::io

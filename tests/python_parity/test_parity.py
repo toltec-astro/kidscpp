@@ -1,7 +1,7 @@
 """Independent Python/C++ comparisons; no substitute Python algorithms here.
 
 The tests deliberately import the installed Tolteca implementation. Full rolling
-status, fitting and calibrated I/Q inversion are not yet
+status, fitting and calibrated I/Q solving are not yet
 available as matching Python contract operations; native fixtures cover those.
 """
 from pathlib import Path
@@ -155,7 +155,7 @@ def test_native_fit_matches_cli_and_ecsv(tune_path, kidscpp_cli, tmp_path):
 
 
 def test_native_header_solve_matches_cli(stream_path, kidscpp_cli, tmp_path):
-    # Independent Python model inversion is a separate parity milestone.
+    # Independent Python model solving is a separate parity milestone.
     channels = [5, 0]
     with ToltecAcquisition(stream_path) as reader:
         native_blocks = NativeBlockIdentify()(reader)

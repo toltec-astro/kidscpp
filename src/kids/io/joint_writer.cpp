@@ -27,6 +27,9 @@ joint_group_metadata(std::span<const JointTimeStreamResult> groups) {
     const auto &c = g.calibration;
     YAML::Node row;
     row["group_id"] = c.group_id;
+    if (!c.report_model.empty()) row["model_report"] = YAML::Load(c.report_model);
+    row["drive_b"] = vector_node(c.model.b);
+    row["nonlinear_branch"] = c.model.nonlinear_branch;
     row["gain_family"] = c.gain_family;
     row["channels"] = c.channels;
     row["resonator_ids"] = c.resonator_ids;

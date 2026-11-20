@@ -19,11 +19,11 @@ The Python physical fitting backend and the native GainLinTrend fitting backend
 are distinct implementations. Kidscpp consumes exported affine/delay models;
 selecting the native fitter does not request the Python physical fit.
 
-## Recovery
+## Solving
 
 Keep the acquisition probe frequency, accumulation length and serialized gain
 reference with the model. Preserve fit, calibration and per-sample flags in
-downstream processing. A rejected inverse must not silently substitute a
+downstream processing. A rejected solution must not silently substitute a
 different model. Joint groups retain their explicit channel and resonance IDs;
 they are not independent per-channel fits.
 
@@ -47,3 +47,28 @@ ctest --test-dir build --output-on-failure
 
 Supply the installed dependency prefixes through the deployment environment or
 `CMAKE_PREFIX_PATH`. Use a new installation prefix for the comparison build.
+
+## Complete ECSV headers in stubs
+
+`Header.Toltec.ModelParams` and `Header.Toltec.ModelParamsHeader` form an atomic
+model group. `ModelParams:ecsv_header_<block>` contains the complete empty ECSV
+table template for that slot. The same report parser handles standalone ECSV
+and reconstructed stub tables. Source normalization is the ECSV metadata
+`Header.Toltec.AccumLen`; it never overrides the acquisition's accumulation length.
+
+Python and native producers share `kids.fit/1` flags. `fit_joint_required` routes
+to full group solving, while `fit_unusable` vetoes a model. Joint metadata retains
+full affine/delay gain coefficients, all resonators, `a_nl` and the stationary
+branch. Solving holds `b=2*a_nl*r_reference^3` fixed as loss and resonance vary.
+The Jacobian includes the nonlinear detuning derivative with respect to loss.
+Independent starts test competing solutions; unresolved alternatives return
+`ambiguous_solution` and NaNs. Joint sample flags use uint16, including iteration
+and stalled-solver diagnostics. A full-rank reference Jacobian alone does not
+establish a unique solution.
+
+The `kids_model_report` test executable accepts a YAML/JSON request containing
+`ecsv`, `stub`, `block`, `I`, `Q`, `normalization` and scaled `states`; its second
+argument is the output YAML path. It exercises both readers, forward response,
+Jacobian, independent-channel masking and production joint dispatch. Tolteca's
+`test_joint_model_native.py` generates fresh nonlinear fits for both 145609 blocks
+and drives this comparison. Rejected samples are compared as flags and NaNs.

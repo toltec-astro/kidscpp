@@ -39,3 +39,6 @@ gtest_discover_tests(kids_test_fit TEST_PREFIX "kidscpp::" DISCOVERY_TIMEOUT 30)
 
 add_executable(kids_joint_recovery joint_recovery.cpp)
 target_link_libraries(kids_joint_recovery PRIVATE kids::kids tula::yaml)
+
+add_executable(kids_model_report model_report.cpp)
+target_link_libraries(kids_model_report PRIVATE kids::kids tula::yaml)

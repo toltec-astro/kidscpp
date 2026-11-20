@@ -55,6 +55,8 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
         cal = io::read_model_params_ecsv(options.get_typed<std::string>("fitreportfile"),
                                         order == "input" ? std::span<const kr::Index>{channels}
                                                          : std::span<const kr::Index>{});
+    } else if (data.meta.has("model_params_nc")) {
+        cal = io::read_model_params_header(data.meta.get_typed<std::string>("model_params_nc"),0);
     } else {
         cal.channels = channels;
         cal.source = "input-header";

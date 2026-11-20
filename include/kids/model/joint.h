@@ -5,6 +5,9 @@
 #include <complex>
 #include <kids/reduce/timestream.h>
 #include <limits>
+#include <numeric>
+#include <vector>
+#include <kids/model/nonlinear.h>
 
 namespace kids::reduce {
 /// Simultaneous physical response. Rows are channels, columns are resonators.
@@ -13,10 +16,10 @@ struct JointSolveResult {
   Matrix fr, r; // sample,resonator; x at a probe is probe/fr - 1.
   Eigen::VectorXd residual_norm, condition;
   Eigen::VectorXi rank;
-  Eigen::Array<std::uint8_t, Eigen::Dynamic, 1> flags;
+  Eigen::Array<std::uint16_t, Eigen::Dynamic, 1> flags;
 };
 
-/// Joint physical inversion near the sweep reference, with fixed gain/coupling.
+/// Joint physical solving near the sweep reference, with fixed gain/coupling.
 /// No channel is assigned a primary resonator. No neighbour is held constant.
 class JointTimeStreamSolver {
 public:
@@ -26,6 +29,11 @@ public:
       : model_(std::move(model)), rank_rtol_(rank_rtol),
         condition_max_(condition_max) {
     const auto m = model_.probes.size(), n = model_.fr.size();
+    if (!model_.b.size()) model_.b = Eigen::VectorXd::Zero(n);
+    if (model_.b.size() != n || !model_.b.allFinite() || (model_.b.array() < 0).any() ||
+        (model_.nonlinear_branch != "unique" && model_.nonlinear_branch != "increasing" &&
+         model_.nonlinear_branch != "decreasing"))
+      throw Error(ErrorCode::model_params, "invalid nonlinear drive or branch");
     if (!m || !n || model_.r.size() != n || model_.gain.size() != m ||
         model_.coupling.rows() != m || model_.coupling.cols() != n ||
         model_.iq_covariance.rows() != 2 * m ||
@@ -39,6 +47,9 @@ public:
         condition_max_ <= 1)
       throw Error(ErrorCode::model_params,
                   "invalid joint physical calibration");
+    if (model_.nonlinear_branch == "unique" &&
+        (model_.b.array() / (2 * model_.r.array().cube()) > .75).any())
+      throw Error(ErrorCode::model_params, "nonunique reference response");
     if (!model_.iq_covariance.isApprox(model_.iq_covariance.transpose()))
       throw Error(ErrorCode::model_params,
                   "joint IQ covariance must be symmetric");
@@ -102,8 +113,71 @@ public:
     response(Eigen::VectorXd::Zero(2 * model_.fr.size()), prediction, jac);
     return jac;
   }
-  JointSolveResult solve(Samples i, Samples q,
-                         double normalization = 1.) const {
+  JointSolveResult solve(Samples i, Samples q, double normalization=1.) const {
+    const auto n=model_.fr.size();
+    const Eigen::VectorXd zero=Eigen::VectorXd::Zero(2*n);
+    std::vector<Eigen::VectorXd> starts{zero};
+    for (double scale:{.5,2.}) {
+      Eigen::VectorXd state=zero;
+      for (Index j=0;j<n;++j) state(2*j)=scale-1;
+      starts.push_back(state);
+    }
+    for (double shift:{-1.,1.}) {
+      Eigen::VectorXd state=zero;
+      for (Index j=0;j<n;++j) state(2*j+1)=shift;
+      starts.push_back(state);
+    }
+    std::vector<Index> order(n); std::iota(order.begin(),order.end(),0);
+    std::sort(order.begin(),order.end(),[&](Index a,Index b){return model_.fr(a)<model_.fr(b);});
+    for (Index j=1;j<n;++j) {
+      Eigen::VectorXd state=zero;
+      const auto a=order[j-1],b=order[j];
+      state(2*a+1)=(model_.fr(b)/model_.fr(a)-1)/(2*model_.r(a));
+      state(2*b+1)=(model_.fr(a)/model_.fr(b)-1)/(2*model_.r(b));
+      starts.push_back(state);
+    }
+    std::vector<JointSolveResult> candidates;
+    for (const auto &start:starts) candidates.push_back(solve_local(i,q,normalization,start));
+    auto out=candidates.front();
+    constexpr auto failure_mask=std::uint16_t(~std::uint16_t(condition_high));
+    auto state_of=[&](const JointSolveResult &c,Index sample) {
+      Eigen::VectorXd state(2*n);
+      for (Index j=0;j<n;++j) {
+        state(2*j)=c.r(sample,j)/model_.r(j)-1;
+        state(2*j+1)=(c.fr(sample,j)/model_.fr(j)-1)/(2*model_.r(j));
+      }
+      return state;
+    };
+    for (Index sample=0;sample<i.rows();++sample) {
+      std::size_t chosen=0;
+      double best=std::numeric_limits<double>::infinity();
+      for (std::size_t k=0;k<candidates.size();++k) {
+        const auto &c=candidates[k]; const double score=std::pow(c.residual_norm(sample),2);
+        if (!(c.flags(sample)&failure_mask) && score<best-1e-6) {chosen=k;best=score;}
+      }
+      if (!std::isfinite(best)) continue;
+      const auto &accepted=candidates[chosen];
+      out.r.row(sample)=accepted.r.row(sample); out.fr.row(sample)=accepted.fr.row(sample);
+      out.flags(sample)=accepted.flags(sample); out.residual_norm(sample)=accepted.residual_norm(sample);
+      out.rank(sample)=accepted.rank(sample); out.condition(sample)=accepted.condition(sample);
+      const auto state=state_of(accepted,sample);
+      Eigen::VectorXd predicted; Matrix jac; response(state,predicted,jac);
+      for (const auto &c:candidates) {
+        if (c.flags(sample)&failure_mask || std::abs(std::pow(c.residual_norm(sample),2)-best)>9.) continue;
+        if ((whitening_*jac*(state_of(c,sample)-state)).norm()>5.) {
+          out.flags(sample)|=ambiguous_solution;
+          out.r.row(sample).setConstant(std::numeric_limits<double>::quiet_NaN());
+          out.fr.row(sample).setConstant(std::numeric_limits<double>::quiet_NaN());
+          break;
+        }
+      }
+    }
+    return out;
+  }
+
+private:
+  JointSolveResult solve_local(Samples i, Samples q, double normalization,
+                              const Eigen::VectorXd &initial) const {
     const auto m = model_.probes.size(), n = model_.fr.size(), nt = i.rows();
     if (i.cols() != m || q.rows() != nt || q.cols() != m ||
         !std::isfinite(normalization) || normalization <= 0)
@@ -114,7 +188,7 @@ public:
         Eigen::VectorXd::Constant(nt, nan),
         Eigen::VectorXd::Constant(nt, condition_),
         Eigen::VectorXi::Constant(nt, static_cast<int>(rank_)),
-        Eigen::Array<std::uint8_t, Eigen::Dynamic, 1>::Zero(nt)};
+        Eigen::Array<std::uint16_t, Eigen::Dynamic, 1>::Zero(nt)};
     for (Eigen::Index s = 0; s < nt; ++s) {
       out.flags(s) = flags_;
       if (rank_ != 2 * n) {
@@ -128,10 +202,11 @@ public:
         out.flags(s) |= nonfinite_input;
         continue;
       }
-      Eigen::VectorXd state = Eigen::VectorXd::Zero(2 * n), predicted;
+      Eigen::VectorXd state = initial, predicted;
       Matrix jac;
       bool converged = false;
-      for (int iteration = 0; iteration < 30; ++iteration) {
+      int iteration = 0;
+      for (; iteration < 30; ++iteration) {
         response(state, predicted, jac);
         if (!predicted.allFinite() || !jac.allFinite()) {
           out.flags(s) |= nonfinite_output;
@@ -178,12 +253,14 @@ public:
         }
         if (!accepted) {
           converged = step.cwiseAbs().maxCoeff() < 1e-7;
+          if (!converged) out.flags(s) |= stalled;
           break;
         }
       }
       if (!converged) {
         if (!(out.flags(s) & (singular_response | nonfinite_output)))
           out.flags(s) |= recovery_failed;
+        if (iteration == 30) out.flags(s) |= iteration_limit;
         continue;
       }
       response(state, predicted, jac);
@@ -196,7 +273,8 @@ public:
     return out;
   }
 
-private:
+public:
+  /// Evaluate fixed-drive response and Jacobian in scaled detector coordinates.
   void response(const Eigen::VectorXd &state, Eigen::VectorXd &prediction,
                 Matrix &jac) const {
     const auto m = model_.probes.size(), n = model_.fr.size();
@@ -207,13 +285,17 @@ private:
       std::complex<double> z = 1.;
       for (Eigen::Index j = 0; j < n; ++j) {
         const auto fr = model_.fr(j) * (1 + 2 * model_.r(j) * state(2 * j + 1));
-        const std::complex<double> w(model_.r(j) * (1 + state(2 * j)),
-                                     model_.probes(k) / fr - 1);
+        const double loss = model_.r(j) * (1 + state(2 * j));
+        const double a = model_.b(j) / (2 * loss * loss * loss);
+        const auto [y, slope] = stationary_detuning(
+            (model_.probes(k) / fr - 1) / (2 * loss), a, model_.nonlinear_branch);
+        const std::complex<double> w(loss, 2 * loss * y);
         z -= model_.coupling(k, j) / w;
         const auto d = model_.gain(k) * model_.coupling(k, j) / (w * w);
-        const auto dr = d * model_.r(j);
+        const double dx_dr = -2 * model_.b(j) * loss / (std::norm(w)*std::norm(w)*slope);
+        const auto dr = d * (1. + imaginary*dx_dr) * model_.r(j);
         const auto df = -imaginary * d * model_.probes(k) / (fr * fr) *
-                        (2 * model_.r(j) * model_.fr(j));
+                        (2 * model_.r(j) * model_.fr(j)) / slope;
         jac(k, 2 * j) = dr.real();
         jac(k + m, 2 * j) = dr.imag();
         jac(k, 2 * j + 1) = df.real();
@@ -224,6 +306,7 @@ private:
       prediction(k + m) = z.imag();
     }
   }
+private:
   JointModel model_;
   double rank_rtol_, condition_, condition_max_;
   std::uint8_t flags_{valid};

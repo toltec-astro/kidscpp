@@ -128,7 +128,7 @@ TimeStreamSolver::TimeStreamSolver(const ModelParamsTable &input,
   b_.setZero(order.size());
   for (Eigen::Index c = 0; c < static_cast<Eigen::Index>(order.size()); ++c) {
     const auto stored = input.parameters.row(order[c]);
-    if (!input.fit_flags.empty() && (input.fit_flags[order[c]] & fit_unusable))
+    if (!input.fit_flags.empty() && (input.fit_flags[order[c]] & (fit_unusable | fit_joint_required)))
       flags_(c) |= unusable_model;
     Eigen::Array<double, S21WithGainLinTrend::parameter_count, 1> row;
     row.setZero();

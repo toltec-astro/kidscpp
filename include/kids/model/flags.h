@@ -6,8 +6,8 @@
 #include <utility>
 
 namespace kids::reduce {
-/// Row-preserving fit/export flags. Only fit_unusable forbids inversion.
-/// Existing v1 numerical bit values remain unchanged; bit 10 is reserved.
+/// Row-preserving fit/export flags. fit_unusable forbids solving; fit_joint_required routes to joint solving.
+/// Existing v1 numerical bit values remain unchanged; bits 10 and 23 are reserved.
 enum FitFlag : std::uint32_t {
   fit_good = 0,
   fit_first_pass_better = 1U << 0,
@@ -32,7 +32,6 @@ enum FitFlag : std::uint32_t {
   fit_selection_required = 1U << 20,
   fit_probe_outside_window = 1U << 21,
   fit_joint_required = 1U << 22,
-  fit_nonlinear_unsupported = 1U << 23,
   fit_recovery_unresolved = 1U << 24,
   fit_power_high = 1U << 25,
   fit_power_low = 1U << 26,
@@ -40,7 +39,7 @@ enum FitFlag : std::uint32_t {
   fit_nonlinear_limit = 1U << 28,
   fit_resonance_outside_window = 1U << 29,
 };
-inline constexpr std::array<std::pair<std::string_view, std::uint32_t>, 29>
+inline constexpr std::array<std::pair<std::string_view, std::uint32_t>, 28>
     fit_flag_definitions{{
         {"fit_first_pass_better", fit_first_pass_better},
         {"seed_large_offset", seed_large_offset},
@@ -64,7 +63,6 @@ inline constexpr std::array<std::pair<std::string_view, std::uint32_t>, 29>
         {"fit_selection_required", fit_selection_required},
         {"fit_probe_outside_window", fit_probe_outside_window},
         {"fit_joint_required", fit_joint_required},
-        {"fit_nonlinear_unsupported", fit_nonlinear_unsupported},
         {"fit_recovery_unresolved", fit_recovery_unresolved},
         {"fit_power_high", fit_power_high},
         {"fit_power_low", fit_power_low},
