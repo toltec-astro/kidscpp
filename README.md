@@ -181,3 +181,5 @@ embedded in a shareable Kidscpp installation. The current clean-source recipe
 selects immutable commit
 `06b3130ba7f6f96b509011c5855f635f76a25087`; final tag naming is intentionally
 deferred.
+
+For coordinated Tune-model comparison, see [model consumption](docs/model-consumption.md).
