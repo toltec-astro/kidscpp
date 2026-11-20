@@ -34,7 +34,7 @@ def test_incremental_acquisition_tables_and_status(tune_path, tmp_path, monkeypa
     path = tmp_path / tune_path.name
     create_empty(tune_path, path)
     source_end = 0
-    old_snapshots = []
+    old_indexes = []
     with ToltecAcquisition(path) as reader:
         for stage in ROLLING["stages"]:
             rows = [row for row in range(source_end, stage["source_end"])
@@ -46,14 +46,14 @@ def test_incremental_acquisition_tables_and_status(tune_path, tmp_path, monkeypa
             assert reader.info.samples == stage["samples"], stage["id"]
             assert reader.info.acquisition_unlimited
             assert reader.info.tone_header_slots == 2
-            snapshot = BlockIdentify()(reader)
-            index = snapshot
+            blocks = BlockIdentify()(reader)
+            index = blocks.index
             assert index.block_table.sample_end.tolist() == stage["block_ends"]
             assert len(index.probe_axis) == stage["probes"]
             assert len(index.chan_axis) == 633 * len(stage["block_ends"])
             assert sum(index.probe_axis.n_samples) == stage["samples"]
-            old_snapshots.append((snapshot, stage["samples"]))
-            for previous, extent in old_snapshots:
+            old_indexes.append((index, stage["samples"]))
+            for previous, extent in old_indexes:
                 assert previous.samples.end == extent
             # Fail if Python identification forces detector arrays to load.
             read = NetCDF4ArrayWrapper.__getitem__
@@ -73,7 +73,7 @@ def test_incremental_acquisition_tables_and_status(tune_path, tmp_path, monkeypa
                 # Actual received LO/I/Q pairs survive missing records; no
                 # nominal sweep grid is reconstructed by either reducer.
                 for block in range(len(stage["block_ends"])):
-                    samples = reader.read_block(index, block)
+                    samples = blocks[block].read()
                     native = kr.SweepReduce()(samples)
                     PythonReduce()(tree[f"blocks/{block}"])
                     peer = tree[f"blocks/{block}"].toltec_kids.sweep

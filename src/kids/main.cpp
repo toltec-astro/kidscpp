@@ -69,7 +69,7 @@ kw::Report run_config(const std::filesystem::path &path) {
     auto doc = YAML::LoadFile(path.string());
     keys(doc, {"schema", "operation", "input", "output", "model_params", "calibration", "selection", "execution",
                "normalization", "sweep", "tables", "tone_block", "fit", "legacy_output",
-               "processed_output"});
+               "processed_output", "stubs"});
     if (!doc["schema"] || doc["schema"].as<std::string>() != "kids.reduce/1") {
         throw std::invalid_argument("config schema must be kids.reduce/1");
     }
@@ -95,6 +95,8 @@ kw::Report run_config(const std::filesystem::path &path) {
         throw std::invalid_argument("choose one model_params source");
     if (doc["calibration"]) doc["model_params"] = doc["calibration"];
     const auto operation = doc["operation"].as<std::string>();
+    if (operation != "solve" && doc["stubs"])
+        throw std::invalid_argument("model stubs currently apply to solve only");
     if (operation != "fit" && (doc["fit"] || doc["legacy_output"] || doc["processed_output"]))
         throw std::invalid_argument(
             "fit settings and additional fit outputs require operation: fit");
@@ -104,6 +106,7 @@ kw::Report run_config(const std::filesystem::path &path) {
         }
         kw::SolveConfig config;
         config.input = resolve(doc["input"]);
+        config.stubs = kids::io::resolve_stubs(doc["stubs"], config.input, path.parent_path());
         config.output = resolve(doc["output"]);
         tables(config);
         assign(doc, "tone_block", config.tone_block);
@@ -127,8 +130,9 @@ kw::Report run_config(const std::filesystem::path &path) {
             }
         }
         if (auto node = doc["selection"]) {
-            keys(node, {"channels", "samples"});
+            keys(node, {"channels", "samples", "blocks"});
             assign(node, "channels", config.channels);
+            assign(node, "blocks", config.blocks);
             if (node["samples"]) {
                 config.samples = range(node["samples"].as<std::vector<kr::Index>>());
             }
@@ -224,7 +228,7 @@ kw::Report run_config(const std::filesystem::path &path) {
 void print_status(const std::filesystem::path &path, kr::CompletionEvidence evidence) {
     kids::io::ToltecAcquisition input(path);
     const auto acquisition = input.identify_blocks({.completion = evidence, .include_channel_axis = false});
-    std::cout << kids::io::status_yaml(input.info(), acquisition.status) << '\n';
+    std::cout << kids::io::status_yaml(input.info(), acquisition.status()) << '\n';
 }
 } // namespace
 
@@ -236,7 +240,7 @@ int main(int argc, char **argv) {
     kw::SweepConfig sweep;
     kw::FitConfig fit;
     std::string fit_model{"gainlintrend"}, window{"lorentz"}, loss{"cauchy"};
-    std::string model_params{"header"}, order{"chan"};
+    std::string model_params{"header"}, order{"chan"}, stubs;
     std::vector<kr::Index> samples;
     bool no_reset{false};
     std::string config_file, log_level{"info"};
@@ -254,20 +258,23 @@ int main(int argc, char **argv) {
     s->add_option("input", solve.input)->required();
     table_options(s, solve);
     s->add_option("--tone_block,--tone-block", solve.tone_block,
-                  "Explicit header tone block for multiblock headers");
+                  "Explicit tone header-slot override for a single acquired block");
     s->add_option("-o,--output", solve.output)->required();
     s->add_option("--model_params,--model-params,--calibration", model_params, "header or an exact ECSV path");
     s->add_option("--model_params_block,--model-params-block,--calibration_block,--calibration-block", solve.model_params_block,
-                  "Required for a header containing several models");
+                  "Explicit model header-slot override for the selected input block");
     s->add_option("--model_params_order,--model-params-order,--calibration_order,--calibration-order", order,
                   "chan (or legacy channel_id) or explicit positional order: input")
         ->check(CLI::IsMember({"chan", "channel_id", "input"}));
     s->add_option("--model_params_accumlen,--model-params-accumlen,--calibration_accumlen,--calibration-accumlen", solve.model_params_accumlen,
                   "ModelParamsTable I/Q accumulation length");
+    s->add_option("--stubs", stubs, "Ordered YAML list of exact stubs or {path, name, mode} rules");
     s->add_option("--normalization", solve.normalization,
                   "Explicit I/Q divisor; bypasses accumulation-length inference");
     s->add_option("--channels", solve.channels, "Original zero-based channel IDs, in output order")
         ->delimiter(',');
+    s->add_option("--blocks", solve.blocks, "One input block ID; default: sole timestream block")
+        ->expected(1);
     s->add_option("--samples", samples, "Half-open sample bounds: BEGIN END")->expected(2);
     s->add_option("--execution", solve.execution.mode, "GrPPI backend")
         ->check(CLI::IsMember({"seq", "thr", "omp"}));
@@ -353,6 +360,7 @@ int main(int argc, char **argv) {
         const auto start = std::chrono::steady_clock::now();
         kw::Report report;
         if (*s) {
+            if (!stubs.empty()) solve.stubs = kids::io::resolve_stubs(YAML::Load(stubs), solve.input);
             if (model_params != "header") {
                 solve.model_params_file = model_params;
             }

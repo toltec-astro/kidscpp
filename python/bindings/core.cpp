@@ -36,6 +36,7 @@ NB_MODULE(_core, m) {
   bind_records(m);
   m.def("gainlintrend_schema", &kr::S21WithGainLinTrend::schema);
   m.def("validate_model_schema", &kr::validate_model_schema);
+  m.def("bind_model_params", &kr::bind_model_params, "table"_a, "index"_a, "block"_a);
   m.def(
       "index_sweep",
       [](VectorInput<double> lo, kr::IndexOptions options,

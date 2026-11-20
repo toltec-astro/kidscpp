@@ -1,0 +1,227 @@
+#include <gtest/gtest.h>
+#include <kids/model/flags.h>
+#include <kids/model/joint.h>
+#include <kids/model/physical.h>
+#include <numbers>
+
+using namespace kids::reduce;
+TEST(PhysicalSolver, AffineAndDelayRecoverFixedProbeState) {
+  for (bool delay : {false, true}) {
+    ModelParamsTable model;
+    model.channels = {17};
+    model.f_in_hz = Eigen::VectorXd::Constant(1, 501e6);
+    model.model = delay ? KidsSweepWithDelayGain::schema()
+                        : KidsSweepWithAffineGain::schema();
+    model.parameters.resize(1, 9);
+    model.parameters << 500e6, 501.01e6, 2e-5, 1e-5, 2e-6, 2., 1.,
+        (delay ? 1e-8 : 2e-8), (delay ? 60e-9 : -1e-8);
+    const double df = 1e6;
+    const std::complex<double> h =
+        delay ? std::complex<double>(2, 1) *
+                    std::exp(std::complex<double>(1e-8, -2 * std::numbers::pi *
+                                                            60e-9) *
+                             df)
+              : std::complex<double>(2, 1) +
+                    std::complex<double>(2e-8, -1e-8) * df;
+    Matrix i(3, 1), q(3, 1);
+    for (int s = 0; s < 3; ++s) {
+      const std::complex<double> w(1.5e-5 + s * 1e-6, -3e-5 + s * 1e-5);
+      const auto z = h * (1. - std::complex<double>(1e-5, 2e-6) / w);
+      i(s, 0) = 3 * z.real();
+      q(s, 0) = 3 * z.imag();
+    }
+    auto prepared = TimeStreamSolver(model, model.channels);
+    auto result = solve_timestream(i, q, prepared, 3);
+    EXPECT_EQ(prepared.model_params().model, model.model);
+    for (int s = 0; s < 3; ++s) {
+      EXPECT_NEAR(result.r(s, 0), 1.5e-5 + s * 1e-6, 1e-18);
+      EXPECT_NEAR(result.x(s, 0), -3e-5 + s * 1e-5, 1e-18);
+      EXPECT_EQ(result.flags(s, 0), 0);
+    }
+    model.parameters(0, 3) = 0;
+    auto bad = solve_timestream(i, q, TimeStreamSolver(model, model.channels));
+    EXPECT_TRUE(std::isnan(bad.r(0, 0)));
+    EXPECT_EQ(bad.flags(0, 0), invalid_model);
+    model.model.parameters[0].unit = "MHz";
+    EXPECT_THROW(TimeStreamSolver(model, model.channels), Error);
+  }
+}
+JointModel pair_model() {
+  JointModel m;
+  m.probes.resize(2);
+  m.fr.resize(2);
+  m.r.resize(2);
+  m.gain.resize(2);
+  m.coupling.resize(2, 2);
+  m.fr << 500e6, 500.03e6;
+  m.probes = m.fr;
+  m.r << 2e-5, 2.5e-5;
+  m.gain << std::complex<double>(1, .5), std::complex<double>(.4, -1);
+  m.coupling << std::complex<double>(1e-5, 2e-6),
+      std::complex<double>(1.2e-5, -1e-6), std::complex<double>(1.1e-5, 1e-6),
+      std::complex<double>(1.3e-5, -2e-6);
+  m.iq_covariance = Matrix::Identity(4, 4) * 1e-8;
+  return m;
+}
+TEST(JointSolver, RecoversBothStatesAndRejectsMissingInformation) {
+  auto model = pair_model();
+  JointTimeStreamSolver solver(model);
+  EXPECT_EQ(solver.rank(), 4);
+  EXPECT_LT(solver.condition(), 20);
+  Matrix i(3, 2), q(3, 2);
+  for (int s = 0; s < 3; ++s)
+    for (int k = 0; k < 2; ++k) {
+      std::complex<double> z = 1;
+      for (int j = 0; j < 2; ++j) {
+        const double r = model.r(j) * (1 + (j ? -.02 : .03) * s),
+                     fr = model.fr(j) + (j ? -200 : 100) * s;
+        z -= model.coupling(k, j) /
+             std::complex<double>(r, model.probes(k) / fr - 1);
+      }
+      z *= model.gain(k);
+      i(s, k) = z.real();
+      q(s, k) = z.imag();
+    }
+  auto result = solver.solve(i, q);
+  for (int s = 0; s < 3; ++s)
+    for (int j = 0; j < 2; ++j) {
+      EXPECT_EQ(result.flags(s), 0);
+      EXPECT_NEAR(result.r(s, j), model.r(j) * (1 + (j ? -.02 : .03) * s),
+                  1e-13);
+      EXPECT_NEAR(result.fr(s, j), model.fr(j) + (j ? -200 : 100) * s, 1e-3);
+    }
+  model.probes(1) = model.probes(0);
+  model.gain(1) = model.gain(0);
+  model.coupling.row(1) = model.coupling.row(0);
+  JointTimeStreamSolver degenerate(model);
+  EXPECT_LT(degenerate.rank(), 4);
+  auto failed = degenerate.solve(i, q);
+  EXPECT_EQ(failed.flags(0), singular_response);
+  EXPECT_TRUE(std::isnan(failed.r(0, 0)));
+}
+
+TEST(PhysicalSolver, UnusableSourceFlagForbidsOtherwiseComputableInverse) {
+  ModelParamsTable model;
+  model.channels = {0};
+  model.f_in_hz = Eigen::VectorXd::Constant(1, 500e6);
+  model.model = KidsSweepWithAffineGain::schema();
+  model.parameters.resize(1, 9);
+  model.parameters << 500e6, 500e6, 2e-5, 1e-5, 0., 1., 0., 0., 0.;
+  model.fit_flags = {fit_joint_required | fit_unusable};
+  auto result =
+      solve_timestream(Matrix::Constant(1, 1, 0.5), Matrix::Zero(1, 1),
+                       TimeStreamSolver(model, model.channels));
+  EXPECT_TRUE(std::isnan(result.r(0, 0)));
+  EXPECT_EQ(result.flags(0, 0), invalid_model);
+}
+
+TEST(JointSolver, ConditioningWarningRetainsResultsAndConditionalNoise) {
+  auto model = pair_model();
+  JointTimeStreamSolver solver(model, 1e-8, 1.01);
+  EXPECT_EQ(solver.flags(), condition_high);
+  EXPECT_TRUE(solver.covariance().allFinite());
+  EXPECT_TRUE((solver.noise_amplification().array() >= 1 - 1e-12).all());
+  Matrix i(1, 2), q(1, 2);
+  for (int k = 0; k < 2; ++k) {
+    std::complex<double> z = 1;
+    for (int j = 0; j < 2; ++j)
+      z -= model.coupling(k, j) /
+           std::complex<double>(model.r(j), model.probes(k) / model.fr(j) - 1);
+    z *= model.gain(k);
+    i(0, k) = z.real();
+    q(0, k) = z.imag();
+  }
+  auto result = solver.solve(i, q);
+  EXPECT_EQ(result.flags(0), condition_high);
+  EXPECT_TRUE(result.r.allFinite());
+  q(0, 0) = std::numeric_limits<double>::quiet_NaN();
+  result = solver.solve(i, q);
+  EXPECT_TRUE(result.flags(0) & nonfinite_input);
+  EXPECT_TRUE(std::isnan(result.r(0, 0)));
+}
+
+TEST(JointConsumer, LabelsSelectionsAndSourceVetoSurvivePreparedCalibration) {
+  ModelParamsTable table;
+  table.channels = {17, 3};
+  table.model = KidsSweepWithAffineGain::schema();
+  auto model = pair_model();
+  table.f_in_hz = model.probes;
+  table.parameters =
+      Matrix::Constant(2, 9, std::numeric_limits<double>::quiet_NaN());
+  table.fit_flags = {fit_unusable | fit_joint_required,
+                     fit_unusable | fit_joint_required};
+  JointCalibration group;
+  group.group_id = "pair";
+  group.gain_family = "affine";
+  group.noise_source = "test covariance";
+  group.channels = table.channels;
+  group.resonator_ids = {"left", "right"};
+  group.model = model;
+  table.joint_models = {group};
+  Matrix i(2, 2), q(2, 2);
+  for (Index k = 0; k < 2; ++k) {
+    std::complex<double> z = 1.;
+    for (Index j = 0; j < 2; ++j)
+      z -= model.coupling(k, j) /
+           std::complex<double>(model.r(j), model.probes(k) / model.fr(j) - 1);
+    z *= model.gain(k);
+    i.col(k).setConstant(z.real());
+    q.col(k).setConstant(z.imag());
+  }
+  auto baseline =
+      solve_timestream(i, q, TimeStreamSolver(table, table.channels));
+  ASSERT_EQ(baseline.joint.size(), 1);
+  EXPECT_EQ(baseline.joint[0].rank, 4);
+  EXPECT_TRUE(
+      baseline.r.array().isNaN().all()); // no implicit primary substitution
+  Matrix ir = i.rowwise().reverse(), qr = q.rowwise().reverse();
+  auto reordered = solve_timestream(
+      ir, qr, TimeStreamSolver(table, std::vector<Index>{3, 17}));
+  EXPECT_TRUE(baseline.joint[0].r.isApprox(reordered.joint[0].r, 0));
+  EXPECT_TRUE(baseline.joint[0].x.isApprox(reordered.joint[0].x, 0));
+  auto missing =
+      solve_timestream(Matrix(i.leftCols(1)), Matrix(q.leftCols(1)),
+                       TimeStreamSolver(table, std::vector<Index>{17}));
+  ASSERT_EQ(missing.joint.size(), 1);
+  EXPECT_EQ(missing.joint[0].rank, 2);
+  EXPECT_TRUE(missing.joint[0].r.array().isNaN().all());
+  EXPECT_TRUE((missing.joint[0].flags == singular_response).all());
+  table.joint_models[0].fit_flag = fit_unusable;
+  auto veto = solve_timestream(i, q, TimeStreamSolver(table, table.channels));
+  EXPECT_TRUE(veto.joint[0].r.array().isNaN().all());
+  EXPECT_TRUE((veto.joint[0].flags == invalid_model).all());
+  table.joint_models[0].channels[0] = 500;
+  EXPECT_THROW(TimeStreamSolver(table, table.channels), Error);
+}
+
+
+TEST(PhysicalSolver, FixedDriveInverseRecoversLoadingAndRejectsUnstableSamples) {
+  for (bool delay : {false, true}) {
+    ModelParamsTable model;
+    model.channels = {17};
+    model.f_in_hz = Eigen::VectorXd::Constant(1, 500e6);
+    model.model = delay ? KidsSweepWithDelayGain::schema(2) : KidsSweepWithAffineGain::schema(2);
+    const double r_cal = 2e-5, b = 2 * .4 * r_cal * r_cal * r_cal;
+    model.parameters.resize(1, 10);
+    model.parameters << 500e6, 500e6, r_cal, 1e-5, 2e-6, 2., 1., 0., 0., b;
+    Matrix i(4,1), q(4,1);
+    const double losses[]{r_cal, r_cal*1.2, -r_cal, r_cal*.4};
+    const double driven[]{r_cal*4, -r_cal*3, r_cal, -r_cal*.4};
+    for (int k=0;k<4;++k) {
+      const auto z=std::complex<double>(2,1)*(1.-std::complex<double>(1e-5,2e-6)/std::complex<double>(losses[k],driven[k]));
+      i(k,0)=z.real(); q(k,0)=z.imag();
+    }
+    auto result=solve_timestream(i,q,TimeStreamSolver(model,model.channels));
+    for (int k=0;k<2;++k) {
+      EXPECT_EQ(result.flags(k,0),valid);
+      EXPECT_NEAR(result.r(k,0),losses[k],1e-18);
+      EXPECT_NEAR(result.x(k,0),driven[k]-b/(losses[k]*losses[k]+driven[k]*driven[k]),1e-18);
+    }
+    EXPECT_TRUE(result.flags(2,0)&outside_domain);
+    EXPECT_TRUE(result.flags(3,0)&unstable_response);
+    EXPECT_TRUE(std::isnan(result.x(2,0)));
+    EXPECT_TRUE(std::isnan(result.r(3,0)));
+    model.parameters(0,9)=-b;
+    EXPECT_EQ(solve_timestream(i,q,TimeStreamSolver(model,model.channels)).flags(0,0),invalid_model);
+  }
+}

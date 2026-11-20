@@ -7,6 +7,7 @@
 #include <netcdf.h>
 #include <random>
 #include <tula/ecsv/table.h>
+#include <yaml-cpp/yaml.h>
 
 namespace kr = kids::reduce;
 namespace ki = kids::io;
@@ -217,10 +218,15 @@ struct ReductionIO : testing::Test {
 };
 } // namespace
 
-TEST_F(ReductionIO, ReaderSelectionPackingAndModelParamsTableAmbiguity) {
+TEST_F(ReductionIO, ReaderSelectionPackingAndBlockModelParams) {
     ki::ToltecAcquisition input(raw(1, true));
-    EXPECT_THROW((void)input.model_params_table(), kr::Error);
-    auto cal = input.model_params_table(1);
+    const auto index = kr::BlockIdentify{}(input).index();
+    auto cal = input.model_params_table(index, 0);
+    EXPECT_EQ(cal.block, 0);
+    EXPECT_THROW((void)input.model_params_table(index, 1), kr::Error);
+    const auto override = input.model_params_table(index, 0, 1);
+    EXPECT_EQ(override.block, 0);
+    EXPECT_EQ(override.fit_flags, (std::vector<std::uint32_t>{256, 256}));
     EXPECT_EQ(cal.accumlen, 8);
     EXPECT_DOUBLE_EQ(cal.f_in_hz(0), 101);
     auto samples = input.read({0, 3}, std::vector<kr::Index>{1, 0});
@@ -228,7 +234,7 @@ TEST_F(ReductionIO, ReaderSelectionPackingAndModelParamsTableAmbiguity) {
     EXPECT_TRUE(std::isnan(samples.i(0, 1)));
     EXPECT_DOUBLE_EQ(samples.time(0, 0), 1000);
     EXPECT_THROW((void)input.read({0, 8}), kr::Error);
-    EXPECT_THROW((void)input.model_params_table(2), kr::Error);
+    EXPECT_THROW((void)input.read_model_params_header(2), kr::Error);
     auto c = ki::read_model_params_ecsv(ecsv());
     EXPECT_EQ(c.channels, (std::vector<kr::Index>{1, 0}));
     EXPECT_EQ(c.accumlen, 8);
@@ -310,7 +316,7 @@ TEST_F(ReductionIO, InspectionKeepsTypeBoundariesAxesAndPacketChecksTogether) {
         nc(nc_put_vara_int(file.id, file.var("Data.Toltec.Ts"), start, count, counters));
     }
     ki::ToltecAcquisition reader(path);
-    const auto acquisition = reader.identify_blocks({.indexing = {.split_resets = false}});
+    const auto acquisition = reader.identify_index({.indexing = {.split_resets = false}});
     const auto &index = acquisition;
     const auto &status = acquisition.status;
     ASSERT_EQ(index.block_table.size(), 2);
@@ -328,18 +334,18 @@ TEST_F(ReductionIO, InspectionKeepsTypeBoundariesAxesAndPacketChecksTogether) {
     ASSERT_TRUE(status.packet_check);
     EXPECT_TRUE(status.packet_check->gaps.empty()); // pause at a same-LO block boundary
     EXPECT_EQ(status.blocks[1].expected_samples_present, true);
-    const auto confirmed = reader.identify_blocks({.completion = {.last_block_complete = true}});
+    const auto confirmed = reader.identify_index({.completion = {.last_block_complete = true}});
     EXPECT_EQ(confirmed.status.last_complete_block, 1);
     EXPECT_FALSE(confirmed.status.ongoing_block);
     // Explicit boundaries intentionally override raw-type boundaries when the
     // canonical kinds match. Diagnostics use that same overridden partition.
-    const auto merged = reader.identify_blocks({.explicit_blocks = {{0, 8}}, .include_channel_axis = false});
+    const auto merged = reader.identify_index({.explicit_blocks = {{0, 8}}, .include_channel_axis = false});
     ASSERT_EQ(merged.block_table.size(), 1);
     EXPECT_EQ(merged.probe_axis.size(), 3);
     EXPECT_EQ(merged.status.packet_check->missing_packet_ids, 178);
     EXPECT_EQ(merged.status.blocks[0].sweep_coverage->received_fraction, 2);
     expect_error(kr::ErrorCode::selection, [&] {
-        (void)reader.identify_blocks({.tone_block = 0, .include_channel_axis = false});
+        (void)reader.identify_index({.tone_block = 0, .include_channel_axis = false});
     });
 }
 
@@ -358,7 +364,7 @@ TEST_F(ReductionIO, RawSampleKindsAndUnknownValuesAreCheckedAcrossObsTypes) {
         }
         {
             ki::ToltecAcquisition reader(path);
-            const auto acquisition = reader.identify_blocks({.include_channel_axis = false});
+            const auto acquisition = reader.identify_index({.include_channel_axis = false});
             const auto &index = acquisition;
             ASSERT_EQ(index.block_table.size(), 3);
             EXPECT_EQ(index.block_table.data_kind(0), 8);
@@ -369,7 +375,7 @@ TEST_F(ReductionIO, RawSampleKindsAndUnknownValuesAreCheckedAcrossObsTypes) {
             ASSERT_TRUE(acquisition.status.blocks[1].sweep_coverage);
             EXPECT_EQ(acquisition.status.blocks[1].sweep_coverage->expected_samples, 4);
             expect_error(kr::ErrorCode::selection, [&] {
-                (void)reader.identify_blocks({.explicit_blocks = {{0, 4}}, .include_channel_axis = false});
+                (void)reader.identify_index({.explicit_blocks = {{0, 4}}, .include_channel_axis = false});
             });
         }
         for (double invalid : {3.0, NC_FILL_DOUBLE, std::numeric_limits<double>::quiet_NaN()}) {
@@ -381,7 +387,7 @@ TEST_F(ReductionIO, RawSampleKindsAndUnknownValuesAreCheckedAcrossObsTypes) {
             }
             expect_error(kr::ErrorCode::input, [&] {
                 ki::ToltecAcquisition reader(path);
-                (void)reader.identify_blocks({.include_channel_axis = false});
+                (void)reader.identify_index({.include_channel_axis = false});
             });
         }
         std::filesystem::remove(path);
@@ -554,7 +560,7 @@ TEST_F(ReductionIO, RollingAndPostBlockInvocationsHaveDistinctCompletionEvidence
             EXPECT_EQ(completed.last_complete_block, block);
             EXPECT_FALSE(completed.ongoing_block);
             EXPECT_EQ(completed.blocks[block].expected_samples_present, samples == 4 || samples == 8);
-            const auto recorded = reader.model_params_table(block);
+            const auto recorded = reader.model_params_table(index, block);
             EXPECT_EQ(recorded.fit_flags, (std::vector<std::uint32_t>{unsigned(block * 256), unsigned(block * 256)}));
             EXPECT_EQ(recorded.f_out_hz(0), block == 0 ? 107 : 108);
             kw::SweepConfig job;
@@ -742,7 +748,7 @@ TEST_F(ReductionIO, GrowingClassicFileSnapshotsTrackManyMixedBlocksWithoutReadin
 
 TEST_F(ReductionIO, UnfinishedWriterDoesNotPublishAndEmptyTimestreamIsValid) {
     ki::ToltecAcquisition input(raw());
-    auto cal = input.model_params_table(0);
+    auto cal = input.read_model_params_header(0);
     auto prepared = kr::TimeStreamSolver(cal, cal.channels);
     auto path = dir / "partial.nc";
     {
@@ -940,7 +946,7 @@ TEST_F(ReductionIO, CliRunsYamlRelativeToConfigAndRejectsUnknownKeys) {
         out << "schema: kids.reduce/1\noperation: solve\ninput: input.nc\noutput: "
                "output.nc\n"
                "model_params: {source: header, block: 0}\nselection: {channels: "
-               "[1], samples: [1, "
+               "[1], blocks: [0], samples: [1, "
                "4]}\n"
                "execution: {mode: thr, threads: 2, chunk_samples: 1}\n";
         out << "tables: {block: block.ecsv, chan: chan.ecsv, probe: probe.ecsv}\n";
@@ -1078,7 +1084,7 @@ TEST_F(ReductionIO, ModelSchemaIsDataAndPreservesUnknownModels) {
 
 TEST_F(ReductionIO, ModelSchemaReorderingIsResolvedAtTheNumericalBoundary) {
     const auto input = raw();
-    const auto original = ki::ToltecAcquisition(input).model_params_table(0);
+    const auto original = ki::ToltecAcquisition(input).read_model_params_header(0);
     auto reordered = original;
     std::reverse(reordered.model.parameters.begin(), reordered.model.parameters.end());
     for (kr::Index p = 0; p < original.parameters.cols(); ++p)
@@ -1104,8 +1110,8 @@ TEST_F(ReductionIO, NetcdfSlotDescriptorOverridesLegacyModelInference) {
         nc(nc_put_att_text(f.id, f.var("Header.Toltec.ModelParams"), "model_schema_1", schema.size(), schema.data()));
     }
     ki::ToltecAcquisition reader(input);
-    EXPECT_EQ(reader.model_params_table(0).model, kr::S21WithGainLinTrend::schema());
-    const auto cal = reader.model_params_table(1);
+    EXPECT_EQ(reader.read_model_params_header(0).model, kr::S21WithGainLinTrend::schema());
+    const auto cal = reader.read_model_params_header(1);
     EXPECT_EQ(cal.model.name, "FutureModel");
     EXPECT_EQ(cal.model.version, 7);
     EXPECT_EQ(cal.parameters.cols(), 2);
@@ -1158,6 +1164,7 @@ TEST_F(ReductionIO, SweepOutputKeepsEveryIdentifiedProbeAndAlwaysWritesScatter) 
     EXPECT_EQ(out.values("frequency_hz", 8), (std::vector<double>{107, 111, 109, 113, 107, 111, 108, 112}));
 }
 
+#ifdef KIDS_CLI_PATH
 TEST_F(ReductionIO, RemovedSweepPoliciesCannotSilentlyChangeScientificContract) {
     const auto input = raw(4);
     const auto output = dir / "unwritten.nc";
@@ -1178,6 +1185,8 @@ TEST_F(ReductionIO, RemovedSweepPoliciesCannotSilentlyChangeScientificContract) 
         EXPECT_FALSE(std::filesystem::exists(output));
     }
 }
+
+#endif
 
 TEST_F(ReductionIO, FitterPrivateOrderLeavesBlockAxesAndDataUnchanged) {
     const auto path = synthetic_tune();
@@ -1204,9 +1213,9 @@ TEST_F(ReductionIO, FitterPrivateOrderLeavesBlockAxesAndDataUnchanged) {
     const auto identified = kr::BlockIdentify({
         .explicit_blocks = {{0, block_samples}, {block_samples, 2 * block_samples}},
         .completion = {.last_block_complete = true}})(input);
-    const auto &index = identified;
+    const auto &index = identified.index();
     const auto range = index.block_table[1].samples;
-    const auto raw = input.read_block(index, 1);
+    const auto raw = identified.at(1).read();
     const auto raw_before = raw;
     const auto sweep = kr::SweepReduce{}(raw);
     const auto before = sweep;
@@ -1230,7 +1239,7 @@ TEST_F(ReductionIO, FitterPrivateOrderLeavesBlockAxesAndDataUnchanged) {
 
 TEST_F(ReductionIO, BlockDataBindsSelectedChannelsAndKeepsIdentifiedAxes) {
     ki::ToltecAcquisition acquisition(raw(4));
-    auto index = kr::BlockIdentify({.indexing = {.split_resets = false}})(acquisition);
+    auto index = kr::BlockIdentify({.indexing = {.split_resets = false}})(acquisition).index();
     ASSERT_EQ(index.status.ongoing_block, 0);
     const std::vector<kr::Index> channels{1, 0};
     auto data = acquisition.read_block(index, 0, channels);
@@ -1253,14 +1262,14 @@ TEST_F(ReductionIO, BlockDataBindsSelectedChannelsAndKeepsIdentifiedAxes) {
 TEST_F(ReductionIO, BlockIndexCannotReadAnotherAcquisitionOrAnEarlierRefresh) {
     const auto path = raw(4);
     ki::ToltecAcquisition acquisition(path), other(path);
-    const auto index = kr::BlockIdentify({.indexing = {.split_resets = false}})(acquisition);
+    const auto index = kr::BlockIdentify({.indexing = {.split_resets = false}})(acquisition).index();
     const auto raw = acquisition.read_block(index, 0);
     EXPECT_THROW((void)other.read_block(index, 0), kr::Error);
     // Even unchanged extent/path cannot establish index validity after refresh.
     acquisition.refresh();
     EXPECT_THROW((void)acquisition.read_block(index, 0), kr::Error);
     EXPECT_THROW((void)acquisition.status(index), kr::Error);
-    const auto current = kr::BlockIdentify({.indexing = {.split_resets = false}})(acquisition);
+    const auto current = kr::BlockIdentify({.indexing = {.split_resets = false}})(acquisition).index();
     auto moved = std::move(acquisition);
     EXPECT_NO_THROW((void)moved.read_block(current, 0));
     // Already-read data owns its original axes and remains reducible.
@@ -1271,9 +1280,9 @@ TEST_F(ReductionIO, BlockIndexCannotReadAnotherAcquisitionOrAnEarlierRefresh) {
 
 TEST_F(ReductionIO, TimestreamBlockChecksDataKindAndModelChannelOrder) {
     ki::ToltecAcquisition acquisition(raw(0));
-    const auto index = kr::BlockIdentify{}(acquisition);
+    const auto index = kr::BlockIdentify{}(acquisition).index();
     auto data = acquisition.read_block(index, 0, {}, kr::SampleRange{1, 4});
-    auto model = acquisition.model_params_table(0);
+    auto model = acquisition.model_params_table(index, 0);
     const kr::TimeStreamSolver solver(model, data.channels);
     const auto result = kr::TimestreamReduce{}(data, solver);
     const auto expected = kr::solve_timestream(data.i, data.q, solver);
@@ -1283,4 +1292,310 @@ TEST_F(ReductionIO, TimestreamBlockChecksDataKindAndModelChannelOrder) {
     std::reverse(data.channels.begin(), data.channels.end());
     data.index.block_table.data_kind(0) = 4;
     EXPECT_THROW((void)kr::TimestreamReduce{}(data, solver), kr::Error);
+}
+
+TEST_F(ReductionIO, TimestreamModelsBelongToBlocksEvenWithIdenticalChannelIds) {
+    const auto path = raw(4);
+    {
+        File file;
+        nc(nc_open(path.c_str(), NC_WRITE, &file.id));
+        const double kind = 0;
+        nc(nc_put_var_double(file.id, file.var("Header.Toltec.ObsType"), &kind));
+        // The second block uses a different gain and normalization length.
+        const std::size_t start[]{1, 1 + kr::S21WithGainLinTrend::normI, 0}, count[]{1, 1, 2};
+        const double gain[]{2, 2}, accumlen[]{8, 16};
+        nc(nc_put_vara_double(file.id, file.var("Header.Toltec.ModelParams"), start, count, gain));
+        nc(nc_rename_var(file.id, file.var("Header.Toltec.ModelParamsAccumLen"), "unused_accumlen"));
+        int block, var;
+        nc(nc_inq_dimid(file.id, "block", &block));
+        nc(nc_def_var(file.id, "Header.Toltec.ModelParamsAccumLen", NC_DOUBLE, 1, &block, &var));
+        nc(nc_put_var_double(file.id, var, accumlen));
+    }
+    ki::ToltecAcquisition acquisition(path);
+    const kr::BlockIdentify identify({.explicit_blocks = {{0, 3}, {3, 7}}});
+    const auto index = identify(acquisition).index();
+    ASSERT_EQ(index.block_table.size(), 2);
+    EXPECT_EQ(index.chan_axis.f_tone(0), 7);
+    EXPECT_EQ(index.chan_axis.f_tone(2), 8);
+    const auto first = acquisition.model_params_table(index, 0);
+    const auto second = acquisition.model_params_table(index, 1);
+    EXPECT_EQ(first.channels, second.channels);
+    EXPECT_EQ(first.block, 0);
+    EXPECT_EQ(second.block, 1);
+    EXPECT_EQ(first.accumlen, 8);
+    EXPECT_EQ(second.accumlen, 16);
+    const kr::TimeStreamSolver a(first, first.channels), b(second, second.channels);
+    const auto raw = acquisition.read_block(index, 1);
+    const auto result = kr::TimestreamReduce{}(raw, b);
+    const auto wrong_model = kr::solve_timestream(raw.i, raw.q, a);
+    EXPECT_TRUE(result.x.isApprox(2. * wrong_model.x, 1e-14));
+    EXPECT_THROW((void)kr::TimestreamReduce{}(raw, a), kr::Error);
+    EXPECT_THROW((void)kr::TimestreamReduce{}(acquisition.read_blocks(index), b), kr::Error);
+    // Reuse the block's solver over independent chunks of that block.
+    const auto tail = acquisition.read_block(index, 1, {}, kr::SampleRange{5, 7});
+    EXPECT_TRUE(kr::TimestreamReduce{}(tail, b).x.isApprox(result.x.bottomRows(2), 0));
+    // Externally supplied parameters require the same explicit association.
+    const auto ecsv_model = ki::read_model_params_ecsv(ecsv());
+    EXPECT_FALSE(ecsv_model.block);
+    const kr::TimeStreamSolver external(kr::bind_model_params(ecsv_model, index, 1), raw.channels);
+    EXPECT_NO_THROW((void)kr::TimestreamReduce{}(raw, external));
+    ki::ToltecAcquisition other(path);
+    EXPECT_THROW((void)other.model_params_table(index, 1), kr::Error);
+    EXPECT_THROW((void)kr::TimestreamReduce{}(other.read_block(identify(other).index(), 1), b), kr::Error);
+    acquisition.refresh();
+    EXPECT_THROW((void)acquisition.model_params_table(index, 1), kr::Error);
+    EXPECT_THROW((void)kr::TimestreamReduce{}(acquisition.read_block(identify(acquisition).index(), 1), b), kr::Error);
+    EXPECT_NO_THROW((void)kr::TimestreamReduce{}(raw, b)); // resident data remains paired
+}
+
+TEST_F(ReductionIO, SolveSelectsTheTimestreamBlockAndItsOwnHeaderModel) {
+    const auto path = raw(4, false, true, 8);
+    {
+        File file;
+        nc(nc_open(path.c_str(), NC_WRITE, &file.id));
+        int sample, type;
+        nc(nc_inq_dimid(file.id, "sample", &sample));
+        nc(nc_def_var(file.id, "Data.Toltec.SampleType", NC_INT, 1, &sample, &type));
+        const int types[]{1, 1, 1, 1, 0, 0, 0, 0};
+        nc(nc_put_var_int(file.id, type, types));
+    }
+    kw::SolveConfig config;
+    config.input = path;
+    config.output = dir / "stream-block.nc";
+    config.execution.chunk_samples = 2;
+    EXPECT_EQ(kw::run(config).samples, 4);
+    File out;
+    nc(nc_open(config.output.c_str(), NC_NOWRITE, &out.id));
+    EXPECT_EQ(out.values("sample_index", 4), (std::vector<double>{4, 5, 6, 7}));
+    EXPECT_EQ(out.values("fit_flag", 2), (std::vector<double>{256, 256}));
+    EXPECT_EQ(out.values("f_out", 2), (std::vector<double>{108, 112}));
+    double block;
+    nc(nc_get_att_double(out.id, NC_GLOBAL, "model_params_block", &block));
+    EXPECT_EQ(block, 1);
+    config.output = dir / "cross-block.nc";
+    config.samples = kr::SampleRange{2, 6};
+    EXPECT_THROW((void)kw::run(config), kr::Error);
+    EXPECT_FALSE(std::filesystem::exists(config.output));
+    config.samples.reset();
+    config.blocks = {0};
+    EXPECT_THROW((void)kw::run(config), kr::Error);
+    config.blocks = {0, 1};
+    EXPECT_THROW((void)kw::run(config), kr::Error);
+    config.blocks = {1};
+    EXPECT_EQ(kw::run(config).samples, 4);
+}
+
+TEST_F(ReductionIO, BoundBlocksKeepSourceAndSelectionTogether) {
+    const auto path = raw(4);
+    auto blocks = [&] {
+        ki::ToltecAcquisition acquisition(path);
+        return kr::BlockIdentify{}(acquisition);
+    }(); // the original acquisition handle has been destroyed
+    ASSERT_EQ(blocks.size(), 2);
+    EXPECT_EQ(blocks.last().id(), 1);
+    ASSERT_TRUE(blocks.last_complete());
+    EXPECT_EQ(blocks.last_complete()->id(), 0);
+    ASSERT_TRUE(blocks.ongoing());
+    EXPECT_EQ(blocks.ongoing()->id(), 1);
+    EXPECT_EQ(blocks.at(-2).id(), 0);
+    EXPECT_THROW((void)blocks.at(-3), kr::Error);
+    EXPECT_THROW((void)blocks.at(2), kr::Error);
+    const auto block = blocks.last();
+    const auto data = block.read(std::vector<kr::Index>{1, 0});
+    const auto same = blocks.read(-1, std::vector<kr::Index>{1, 0});
+    EXPECT_TRUE(data.i.isApprox(same.i, 0));
+    EXPECT_EQ(data.samples, block.samples());
+    EXPECT_EQ(data.blocks, (std::vector<kr::Index>{1}));
+    EXPECT_EQ(block.model_params().block, 1);
+    const auto model = block.bind_model_params(ki::read_model_params_ecsv(ecsv()));
+    EXPECT_EQ(model.block, 1);
+    EXPECT_EQ(model.source_token, blocks.index().source_token);
+    EXPECT_EQ(kr::SweepReduce{}(block.read()).bins.size(), 2);
+    const auto standalone = [&] {
+        ki::ToltecAcquisition acquisition(path);
+        return kr::BlockIdentify{}(acquisition).last();
+    }(); // both acquisition and collection handles have been destroyed
+    EXPECT_TRUE(standalone.read().i.isApprox(block.read().i, 0));
+    // The exported index is a const reference; a copied index is independent.
+    static_assert(std::is_const_v<std::remove_reference_t<decltype(blocks.index())>>);
+    auto detached = blocks.index();
+    detached.block_table.sample_end(1) = 999;
+    EXPECT_EQ(block.samples().end, 7);
+}
+
+TEST_F(ReductionIO, BoundBlocksRejectCloseAndRefreshButRetainLoadedData) {
+    ki::ToltecAcquisition acquisition(raw(0));
+    const auto blocks = kr::BlockIdentify{}(acquisition);
+    const auto block = blocks.last();
+    EXPECT_FALSE(blocks.last_complete());
+    const auto raw = block.read();
+    const auto model = block.model_params();
+    const kr::TimeStreamSolver solver(model, raw.channels);
+    auto moved = std::move(acquisition);
+    EXPECT_FALSE(acquisition.is_open());
+    EXPECT_NO_THROW((void)block.read());
+    moved.refresh();
+    EXPECT_TRUE(moved.is_open());
+    EXPECT_THROW((void)block.read(), kr::Error);
+    EXPECT_THROW((void)blocks.read_blocks(), kr::Error);
+    EXPECT_THROW((void)block.model_params(), kr::Error);
+    EXPECT_THROW((void)block.bind_model_params(model), kr::Error);
+    EXPECT_EQ(block.samples(), raw.samples);
+    EXPECT_EQ(block.info().samples, 7);
+    const auto current = kr::BlockIdentify{}(moved).last();
+    EXPECT_NO_THROW((void)current.read());
+    moved.close();
+    moved.close(); // explicit close is idempotent
+    EXPECT_FALSE(moved.is_open());
+    EXPECT_THROW((void)current.read(), kr::Error);
+    EXPECT_THROW((void)current.model_params(), kr::Error);
+    EXPECT_THROW((void)moved.refresh(), kr::Error);
+    EXPECT_THROW((void)kr::BlockIdentify{}(moved), kr::Error);
+    EXPECT_EQ(current.samples(), raw.samples);
+    EXPECT_NO_THROW((void)kr::TimestreamReduce{}(raw, solver));
+}
+
+TEST_F(ReductionIO, EmptyBoundCollectionHasNoLastOrCompletedBlock) {
+    ki::ToltecAcquisition acquisition(raw(0, false, true, 0));
+    const auto blocks = kr::BlockIdentify{}(acquisition);
+    EXPECT_EQ(blocks.size(), 0);
+    EXPECT_FALSE(blocks.last_complete());
+    EXPECT_FALSE(blocks.ongoing());
+    EXPECT_THROW((void)blocks.last(), kr::Error);
+    EXPECT_THROW((void)blocks.read(), kr::Error);
+    EXPECT_THROW((void)blocks.at(0), kr::Error);
+}
+
+
+TEST_F(ReductionIO, StubModelGroupsPreserveSlotsNormalizationAndTargetGuards) {
+    const auto path = raw(4);
+    const auto stub = dir / "input_kids_model_stub.nc";
+    const std::vector<std::string> matches{
+        "Master", "ObsNum", "SubObsNum", "ScanNum", "RoachIndex",
+        "TargSweepObsNum", "TargSweepSubObsNum", "TargSweepScanNum",
+        "AccumLen", "LoCenterFreq", "DriveAtten", "SenseAtten",
+        "ToneFreq", "ToneAmp", "TonePhase", "ToneMask"};
+    {
+        File f;
+        nc(nc_open(path.c_str(), NC_WRITE, &f.id));
+        for (const auto *name : {"Master", "TargSweepObsNum", "TargSweepSubObsNum",
+                                 "TargSweepScanNum", "DriveAtten", "SenseAtten"}) {
+            int v;
+            const double value = 1;
+            nc(nc_def_var(f.id, (std::string("Header.Toltec.") + name).c_str(), NC_DOUBLE, 0, nullptr, &v));
+            nc(nc_put_var_double(f.id, v, &value));
+        }
+    }
+    std::filesystem::copy_file(path, stub);
+    {
+        File f;
+        nc(nc_open(stub.c_str(), NC_WRITE, &f.id));
+        YAML::Node target(YAML::NodeType::Sequence);
+        for (const auto &name : matches) target.push_back("Header.Toltec." + name);
+        const auto names = YAML::Dump(target);
+        const std::string fields = "[Header.Toltec.ModelParams, Header.Toltec.ModelParamsHeader, Header.Toltec.ModelParamsAccumLen]";
+        nc(nc_put_att_text(f.id, NC_GLOBAL, "tolteca_stub_match", names.size(), names.data()));
+        nc(nc_put_att_text(f.id, NC_GLOBAL, "tolteca_stub_fields", fields.size(), fields.data()));
+        nc(nc_rename_var(f.id, f.var("Data.Toltec.Is"), "unused_i"));
+        nc(nc_rename_var(f.id, f.var("Data.Toltec.Qs"), "unused_q"));
+        const std::size_t start[]{1, 1 + kr::S21WithGainLinTrend::normI, 0}, count[]{1, 1, 2};
+        const double gain[]{3, 3}, accumlen[]{8, 16};
+        nc(nc_put_vara_double(f.id, f.var("Header.Toltec.ModelParams"), start, count, gain));
+        nc(nc_rename_var(f.id, f.var("Header.Toltec.ModelParamsAccumLen"), "unused_accumlen"));
+        int block, v;
+        nc(nc_inq_dimid(f.id, "block", &block));
+        nc(nc_def_var(f.id, "Header.Toltec.ModelParamsAccumLen", NC_DOUBLE, 1, &block, &v));
+        nc(nc_put_var_double(f.id, v, accumlen));
+    }
+    // Hypothetical two-timestream acquisition: the existing explicit-boundary
+    // API supplies acquired extents; header capacity alone must not create blocks.
+    {
+        File f;
+        nc(nc_open(path.c_str(), NC_WRITE, &f.id));
+        const double kind = 0;
+        nc(nc_put_var_double(f.id, f.var("Header.Toltec.ObsType"), &kind));
+    }
+    {
+    const kr::BlockIdentify identify({.explicit_blocks = {{0, 3}, {3, 7}}});
+    const auto original = identify(ki::ToltecAcquisition(path));
+    const auto overridden = identify(ki::ToltecAcquisition(path, {{stub, ki::StubMode::override}}));
+    const auto defaulted = identify(ki::ToltecAcquisition(path, {{stub, ki::StubMode::default_}}));
+    ASSERT_EQ(overridden.size(), 2);
+    for (kr::Index b = 0; b < overridden.size(); ++b) {
+        const auto block = overridden.at(b);
+        const auto input = block.read();
+        const auto model = block.model_params();
+        const auto baseline = original.at(b).model_params();
+        const kr::TimeStreamSolver solver(model, input.channels);
+        const double norm = kr::iq_normalization(*block.info().accumlen, *model.accumlen);
+        const auto solved = kr::TimestreamReduce({.normalization = norm})(input, solver);
+        // Independent direct-header solve checks that the stub uses its own
+        // block slot and its own accumulation length, never slot zero for all.
+        const kr::TimeStreamSolver direct(ki::read_model_params_header(stub, b), input.channels);
+        const auto expected = kr::solve_timestream(input.i, input.q, direct, norm);
+        EXPECT_TRUE(solved.x.isApprox(expected.x, 0));
+        EXPECT_TRUE(solved.r.isApprox(expected.r, 0));
+        EXPECT_TRUE(input.i.isApprox(original.at(b).read().i, 0));
+        EXPECT_EQ(model.block, b);
+        EXPECT_EQ(model.accumlen, b == 0 ? 8 : 16);
+        EXPECT_TRUE(defaulted.at(b).model_params().parameters.isApprox(baseline.parameters, 0));
+        EXPECT_EQ(defaulted.at(b).model_params().accumlen, baseline.accumlen);
+        if (b == 0) EXPECT_TRUE(model.parameters.isApprox(baseline.parameters, 0));
+        else EXPECT_FALSE(model.parameters.isApprox(baseline.parameters, 0));
+        const auto tail = block.read({}, kr::SampleRange{block.samples().end - 1, block.samples().end});
+        EXPECT_TRUE(kr::TimestreamReduce({.normalization = norm})(tail, solver).x.isApprox(solved.x.bottomRows(1), 0));
+        const kr::TimeStreamSolver wrong(overridden.at(1 - b).model_params(), input.channels);
+        EXPECT_THROW((void)kr::TimestreamReduce{}(input, wrong), kr::Error);
+    }
+    }
+    // Blocks retained by the collection keep their own acquisition/model source.
+    // They neither require I/Q in the stub nor replace raw sample coordinates.
+    const auto builtin = ki::read_model_params_header(path, 1);
+    const auto header_only = ki::read_model_params_header(stub, 1);
+    const auto effective = ki::ToltecAcquisition(path, {{stub, ki::StubMode::override}}).read_model_params_header(1);
+    EXPECT_TRUE(effective.parameters.isApprox(header_only.parameters, 0));
+    EXPECT_FALSE(effective.parameters.isApprox(builtin.parameters, 0));
+    EXPECT_EQ(effective.accumlen, 16);
+    EXPECT_EQ(ki::read_model_params_header(path, 0, {{stub, ki::StubMode::override}}).accumlen, 8);
+    EXPECT_TRUE(ki::read_model_params_header(path, 1, {{stub, ki::StubMode::default_}}).parameters.isApprox(builtin.parameters, 0));
+    {
+        File f;
+        nc(nc_open(path.c_str(), NC_WRITE, &f.id));
+        nc(nc_rename_var(f.id, f.var("Header.Toltec.ModelParams"), "unused_params"));
+    }
+    EXPECT_THROW((void)ki::read_model_params_header(path, 1, {{stub, ki::StubMode::default_}}), kr::Error);
+    {
+        File f;
+        nc(nc_open(path.c_str(), NC_WRITE, &f.id));
+        nc(nc_rename_var(f.id, f.var("Header.Toltec.ModelParamsHeader"), "unused_header"));
+    }
+    // A normalization value alone is a partial group, not a defaultable model.
+    EXPECT_THROW((void)ki::read_model_params_header(path, 1, {{stub, ki::StubMode::default_}}), kr::Error);
+    {
+        File f;
+        nc(nc_open(path.c_str(), NC_WRITE, &f.id));
+        nc(nc_rename_var(f.id, f.var("Header.Toltec.ModelParamsAccumLen"), "unused_accumlen"));
+    }
+    EXPECT_TRUE(ki::read_model_params_header(path, 1, {{stub, ki::StubMode::default_}}).parameters.isApprox(header_only.parameters, 0));
+    {
+        File f;
+        nc(nc_open(stub.c_str(), NC_WRITE, &f.id));
+        const double other = 43;
+        nc(nc_put_var_double(f.id, f.var("Header.Toltec.ObsNum"), &other));
+    }
+    EXPECT_THROW((void)ki::read_model_params_header(path, 1, {{stub, ki::StubMode::override}}), kr::Error);
+}
+
+TEST_F(ReductionIO, StubRulesResolveOneOrderedPathWithoutDiscovery) {
+    const auto entries = YAML::Load(R"([
+        {path: 'model files', name: '{stem}_kids_model_stub.nc', mode: override},
+        {filepath: defaults.nc, mode: default}])");
+    const auto result = ki::resolve_stubs(entries, dir / "target.nc", dir);
+    ASSERT_EQ(result.size(), 2);
+    EXPECT_EQ(result[0].filepath, dir / "model files/target_kids_model_stub.nc");
+    EXPECT_EQ(result[0].mode, ki::StubMode::override);
+    EXPECT_EQ(result[1].filepath, dir / "defaults.nc");
+    EXPECT_EQ(result[1].mode, ki::StubMode::default_);
+    EXPECT_THROW((void)ki::resolve_stubs(YAML::Load("[{path: x, name: y, filepath: z, mode: override}]"), dir / "target.nc"), kr::Error);
+    EXPECT_THROW((void)ki::read_model_params_header(raw(), 0, result), kr::Error);
 }

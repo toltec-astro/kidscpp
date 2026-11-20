@@ -310,7 +310,9 @@ def test_timestream_reduce_accepts_borrowed_blocks(mode):
     index = kr.BlockIndex(index.samples, kr.BlockIndexTable(**columns), index.probe_axis, index.chan_axis)
     borrowed = kr.BlockView(index, i, q, case["channels"])
     owned = kr.BlockData(index, i, q, case["channels"])
-    solver = kr.TimeStreamSolver(model_params_case(), case["channels"])
+    model = kr.bind_model_params(model_params_case(), index, 0)
+    assert model.block == 0
+    solver = kr.TimeStreamSolver(model, case["channels"])
     step = TimestreamReduce(TimestreamReduceConfig(
         case["normalization"], Execution(mode, 1 if mode == "seq" else 2, 1)))
     result, other = step(borrowed, solver), step(owned, solver)
@@ -321,5 +323,10 @@ def test_timestream_reduce_accepts_borrowed_blocks(mode):
     model = model_params_case()
     other_solver = kr.TimeStreamSolver(kr.ModelParamsTable(
         [8], model.f_in_hz, model.model, model.parameters), [8])
-    with pytest.raises(ValueError, match="block channels disagree"):
+    with pytest.raises(ValueError, match="unbound block"):
         step(borrowed, other_solver)
+
+    with pytest.raises(ValueError, match="channel"):
+        kr.bind_model_params(other_solver.model_params, index, 0)
+    with pytest.raises(ValueError, match="acquired block"):
+        kr.bind_model_params(model, index, 1)

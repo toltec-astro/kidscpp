@@ -31,6 +31,7 @@ struct TimeStreamSolverResult {
     // Own serialization context without copying or borrowing the I/Q matrices.
     KidsDataBase<KidsDataKind::RawTimeStream> data;
     reduce::Mask flags;
+    std::vector<reduce::JointTimeStreamResult> joint;
     reduce::ModelParamsTable calibration;
     Eigen::Array<std::uint8_t, Eigen::Dynamic, 1> calibration_flags;
     TimeStreamSolver::SolvedTimeStreamData data_out{};

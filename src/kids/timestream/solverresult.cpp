@@ -1,4 +1,6 @@
 #include "kids/timestream/solver.h"
+#include "../io/joint_writer_cxx.h"
+#include <kids/model/flags.h>
 #include <tula/algorithm/ei_stats.h>
 #include <tula/filename.h>
 #include <tula/formatter/matrix.h>
@@ -135,7 +137,17 @@ kids::TimeStreamSolverResult::save_to_nc(NcFileIO &io, bool header_only) const {
         if (!calibration.fit_flags.empty()) {
             // Classic NetCDF has no uint32; float64 exactly represents all bits.
             const std::vector<double> values(calibration.fit_flags.begin(), calibration.fit_flags.end());
-            fo.addVar("Header.Kids.fit_flag", netCDF::ncDouble, d_ntones).putVar(values.data());
+            auto v = fo.addVar("Header.Kids.fit_flag", netCDF::ncDouble, d_ntones);
+            v.putVar(values.data());
+            std::string meanings;
+            std::vector<double> masks;
+            for (const auto &[name, mask] : kids::reduce::fit_flag_definitions) {
+                if (!meanings.empty()) meanings += " ";
+                meanings += name;
+                masks.push_back(mask);
+            }
+            v.putAtt("flag_meanings", meanings);
+            v.putAtt("flag_masks", netCDF::ncDouble, masks.size(), masks.data());
         }
         if (calibration.f_out_hz.size())
             fo.addVar("Header.Kids.f_out", netCDF::ncDouble, d_ntones).putVar(calibration.f_out_hz.data());
@@ -260,12 +272,17 @@ kids::TimeStreamSolverResult::append_to_nc(NcFileIO &io) const {
             d_ntimecols = fo.getDim(_["ntimecols"]);
         }
         auto ntimes_exists = d_ntimes.getSize();
+        kids::io::append_joint_timestream(fo, d_ntimes, ntimes_exists, joint);
         SPDLOG_INFO("append to existing ntimes={}", ntimes_exists);
 
         // std::vector<std::size_t> s{SIZET(ntimes), SIZET(ntones)};
         NcVar v_xs = add_var(fo, "xs", netCDF::ncDouble, d_ntimes, d_ntones);
         NcVar v_rs = add_var(fo, "rs", netCDF::ncDouble, d_ntimes, d_ntones);
-        NcVar v_flags = add_var(fo, "flags", netCDF::ncByte, d_ntimes, d_ntones);
+        NcVar v_flags = add_var(fo, "flags", netCDF::ncShort, d_ntimes, d_ntones);
+        v_flags.putAtt("flag_meanings", "nonfinite_input singular_response nonfinite_output invalid_model recovery_failed condition_high outside_domain unstable_response");
+        const short sample_masks[]{1, 2, 4, 8, 16, 32, 256, 2048};
+        v_flags.putAtt("flag_masks", netCDF::ncShort, 8, sample_masks);
+        v_flags.putAtt("_Unsigned", "true");
         NcVar v_ts = add_var(fo, "ts", netCDF::ncInt, d_ntimes, d_ntimecols);
 
         std::vector<std::size_t> i0{ntimes_exists, 0};

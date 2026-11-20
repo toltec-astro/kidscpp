@@ -145,6 +145,7 @@ TimeStreamSolverResult solve(Samples i, Samples q, const TimeStreamSolver &cal,
       std::rethrow_exception(error);
     }
   }
+  out.joint = solve_joint_timestream(i, q, cal, norm);
   return out;
 }
 
@@ -160,17 +161,31 @@ Report run(const SolveConfig &config) {
   if (!config.model_params_file && config.positional_model_params) {
     throw Error(ErrorCode::input, "positional alignment applies only to ECSV");
   }
-  io::ToltecAcquisition acquisition(config.input);
+  if (config.model_params_file && !config.stubs.empty())
+    throw Error(ErrorCode::input, "choose ECSV model parameters or acquisition stubs, not both");
+  io::ToltecAcquisition acquisition(config.input, config.stubs);
   const auto &info = acquisition.info();
-  if (info.obs_type >= 2) {
-    throw Error(ErrorCode::input,
-                "solve requires a timestream; use sweep for sweep preparation");
+  const auto identified = BlockIdentify({.tone_block = config.tone_block})(acquisition);
+  const auto &index = identified.index();
+  auto blocks = config.blocks;
+  if (blocks.empty()) {
+    for (Index b = 0; b < index.block_table.size(); ++b)
+      if (index.block_table.data_kind(b) == 8) blocks.push_back(b);
   }
+  if (blocks.size() != 1)
+    throw Error(ErrorCode::selection, "solve requires one timestream block; select with --blocks");
+  (void)select_blocks(index, blocks);
+  const auto block = blocks.front();
+  const auto selected_block = identified.at(block);
+  const auto selected = index.block_table[block];
+  if (selected.data_kind != 8)
+    throw Error(ErrorCode::selection, "solve requires a timestream block");
   auto channels = config.channels.empty() ? info.channels : config.channels;
   (void)select_channels(info.channels, channels);
-  auto range = config.samples.value_or(SampleRange{0, info.samples});
-  if (range.begin < 0 || range.end < range.begin || range.end > info.samples) {
-    throw Error(ErrorCode::selection, "sample range is outside input");
+  auto range = config.samples.value_or(selected.samples);
+  if (range.begin < selected.samples.begin || range.end < range.begin ||
+      range.end > selected.samples.end) {
+    throw Error(ErrorCode::selection, "sample range is outside the selected block");
   }
   auto model_params = config.model_params_file
                           ? io::read_model_params_ecsv(
@@ -178,7 +193,9 @@ Report run(const SolveConfig &config) {
                                 config.positional_model_params
                                     ? std::span<const Index>{info.channels}
                                     : std::span<const Index>{})
-                          : acquisition.model_params_table(config.model_params_block);
+                          : selected_block.model_params(config.model_params_block);
+  if (config.model_params_file)
+    model_params = selected_block.bind_model_params(std::move(model_params));
   if (config.model_params_accumlen) {
     if (model_params.accumlen &&
         *model_params.accumlen != *config.model_params_accumlen) {
@@ -204,13 +221,12 @@ Report run(const SolveConfig &config) {
       throw Error(ErrorCode::normalization,
                   "normalization requires data and model_params accumulation "
                   "lengths; supply "
-                  "--model_params-accumlen or --normalization");
+                  "--model_params_accumlen or --normalization");
     }
     norm = iq_normalization(*info.accumlen, *model_params.accumlen);
   }
-  const auto index = BlockIdentify({.tone_block = config.tone_block})(acquisition);
-  spdlog::info("model_params={} normalization={} execution={} threads={}",
-               model_params.source, norm, config.execution.mode,
+  spdlog::info("block={} model_params={} normalization={} execution={} threads={}",
+               block, model_params.source, norm, config.execution.mode,
                config.execution.threads);
   spdlog::info("indexed {} blocks, {} probes, {} channel entries",
                index.block_table.size(), index.probe_axis.size(),
@@ -225,7 +241,7 @@ Report run(const SolveConfig &config) {
   const auto batch = config.execution.chunk_samples * config.execution.threads;
   for (auto start = range.begin; start < range.end;) {
     const auto stop = start + std::min(batch, range.end - start);
-    auto data = acquisition.read_blocks(index, {}, channels, SampleRange{start, stop});
+    auto data = selected_block.read(channels, SampleRange{start, stop});
     auto result =
         TimestreamReduce({norm, config.execution})(data, prepared);
     output.append(start, result, data.time);
@@ -254,13 +270,14 @@ SweepPreparation prepare_sweep(const SweepInput &config) {
   }
   io::ToltecAcquisition acquisition(config.input);
   const auto &info = acquisition.info();
-  const auto index = BlockIdentify(
+  const auto identified = BlockIdentify(
       {.indexing = config.indexing,
        .explicit_blocks = config.explicit_blocks,
        .completion = {
            config.completed_through, !config.rolling && !config.completed_through,
            config.accept_sweep_heuristic, config.sweep_completion_fraction}})(acquisition);
-  const auto &status = index.status;
+  const auto &index = identified.index();
+  const auto &status = identified.status();
   spdlog::info("indexed {} blocks, {} probes, {} channel entries",
                index.block_table.size(), index.probe_axis.size(),
                index.chan_axis.size());
@@ -302,7 +319,7 @@ SweepPreparation prepare_sweep(const SweepInput &config) {
       spdlog::info("block {} selected using the {} sweep coverage heuristic", b,
                    config.sweep_completion_fraction);
   // Bind samples, selection and axes once. Unselected ongoing tails are not read.
-  auto data = acquisition.read_blocks(index, blocks, config.channels);
+  auto data = identified.read_blocks(blocks, config.channels);
   auto result = SweepReduce{}(data);
   return {info, std::move(result), data.samples.size()};
 }

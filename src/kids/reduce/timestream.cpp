@@ -1,5 +1,11 @@
 #include <kids/model/gainlintrend.h>
+#include <kids/model/physical.h>
+#include <kids/model/flags.h>
+#include <complex>
+#include <numbers>
 #include <kids/reduce/timestream.h>
+#include <kids/model/joint.h>
+#include <kids/data/acquisition.h>
 
 #include <algorithm>
 #include <cctype>
@@ -8,6 +14,24 @@
 #include <unordered_set>
 
 namespace kids::reduce {
+
+ModelParamsTable bind_model_params(ModelParamsTable table, const BlockIndex &index,
+                                   Index block) {
+  validate_index(index);
+  if (block < 0 || block >= index.block_table.size())
+    throw Error(ErrorCode::selection, "model parameters require an acquired block");
+  const auto row = index.block_table[block];
+  if (row.chan_start == row.chan_end)
+    throw Error(ErrorCode::selection, "model binding requires the block channel axis");
+  const std::span<const Index> channels(index.chan_axis.chan.data() + row.chan_start,
+                                       row.chan_end - row.chan_start);
+  (void)select_channels(table.channels);
+  // A selected-channel ECSV may describe only a subset of the block's tones.
+  (void)select_channels(channels, table.channels);
+  table.block = block;
+  table.source_token = index.source_token;
+  return table;
+}
 
 void validate_model_schema(const ModelSchema &schema) {
   if (schema.name.empty() || schema.version == 0 || schema.parameters.empty())
@@ -33,7 +57,12 @@ TimeStreamSolver::TimeStreamSolver(const ModelParamsTable &input,
                                    std::span<const Index> channels) {
   using P = S21WithGainLinTrend;
   validate_model_schema(input.model);
-  const auto expected = S21WithGainLinTrend::schema();
+  const bool affine = input.model.name == KidsSweepWithAffineGain::name;
+  const bool delay = input.model.name == KidsSweepWithDelayGain::name;
+  const bool physical = affine || delay;
+  const auto expected = affine ? KidsSweepWithAffineGain::schema(input.model.version)
+                        : delay ? KidsSweepWithDelayGain::schema(input.model.version)
+                                : S21WithGainLinTrend::schema();
   if (input.model.name != expected.name ||
       input.model.version != expected.version)
     throw Error(ErrorCode::model_params,
@@ -41,7 +70,7 @@ TimeStreamSolver::TimeStreamSolver(const ModelParamsTable &input,
   if (input.model.parameters.size() != expected.parameters.size())
     throw Error(ErrorCode::model_params,
                 "parameter count does not match the numerical model");
-  std::array<Index, S21WithGainLinTrend::parameter_count> fields;
+  std::vector<Index> fields(expected.parameters.size());
   for (std::size_t p = 0; p < expected.parameters.size(); ++p) {
     auto it = std::find(input.model.parameters.begin(),
                         input.model.parameters.end(), expected.parameters[p]);
@@ -62,6 +91,14 @@ TimeStreamSolver::TimeStreamSolver(const ModelParamsTable &input,
     throw Error(ErrorCode::shape,
                 "model_params arrays must match channels and model schema");
   }
+  for (const auto &group : input.joint_models) {
+    for (std::size_t k = 0; k < group.channels.size(); ++k) {
+      auto it = std::find(input.channels.begin(), input.channels.end(), group.channels[k]);
+      if (it == input.channels.end() || group.model.probes.size() <= static_cast<Index>(k) ||
+          input.f_in_hz(std::distance(input.channels.begin(), it)) != group.model.probes(k))
+        throw Error(ErrorCode::model_params, "joint group differs from model channel/probe identities");
+    }
+  }
   const auto order = select_channels(input.channels, channels);
   if (channels.empty() && n != 0) {
     throw Error(ErrorCode::selection,
@@ -75,8 +112,11 @@ TimeStreamSolver::TimeStreamSolver(const ModelParamsTable &input,
   auto &cal = model_params_;
   cal.channels.assign(channels.begin(), channels.end());
   cal.source = input.source;
+  cal.block = input.block;
+  cal.source_token = input.source_token;
   cal.accumlen = input.accumlen;
   cal.model = input.model;
+  cal.joint_models = input.joint_models;
   cal.parameters.resize(order.size(), input.parameters.cols());
   cal.f_in_hz.resize(order.size());
   if (input.f_out_hz.size())
@@ -85,12 +125,44 @@ TimeStreamSolver::TimeStreamSolver(const ModelParamsTable &input,
     cal.fit_flags.resize(order.size());
   coefficients_.resize(7, order.size());
   flags_.setZero(order.size());
+  b_.setZero(order.size());
   for (Eigen::Index c = 0; c < static_cast<Eigen::Index>(order.size()); ++c) {
     const auto stored = input.parameters.row(order[c]);
+    if (!input.fit_flags.empty() && (input.fit_flags[order[c]] & fit_unusable))
+      flags_(c) |= unusable_model;
     Eigen::Array<double, S21WithGainLinTrend::parameter_count, 1> row;
-    for (std::size_t p = 0; p < fields.size(); ++p)
-      row(p) = stored(fields[p]);
+    row.setZero();
     const auto f = input.f_in_hz(order[c]);
+    if (physical) {
+      // Prepare the physical inverse in the existing vectorized arithmetic.
+      // Keep the original schema/parameters in model_params_, never relabel them.
+      auto value = [&](std::size_t p) { return stored(fields[p]); };
+      using F = KidsSweepWithAffineGain;
+      if (input.model.version == 2) b_(c) = value(F::b);
+      if (!std::isfinite(b_(c)) || b_(c) < 0) flags_(c) |= nonphysical_model | unusable_model;
+      const auto df = f - value(F::f_g);
+      std::complex<double> h(value(F::H0_re), value(F::H0_im));
+      if (affine)
+        h += std::complex<double>(value(F::H1_re), value(F::H1_im)) * df;
+      else
+        h *= std::exp(std::complex<double>(value(KidsSweepWithDelayGain::a),
+                       -2 * std::numbers::pi * value(KidsSweepWithDelayGain::tau)) * df);
+      row(P::fp) = value(F::f_g);
+      row(P::fr) = value(F::fr);
+      row(P::Qr) = 0.5 / value(F::r);
+      row(P::Qc) = 0.5 / value(F::c_re);
+      row(P::A) = value(F::c_im) / value(F::c_re);
+      row(P::interceptI) = h.real();
+      row(P::interceptQ) = h.imag();
+      row(P::normI) = -h.real();
+      row(P::normQ) = -h.imag();
+      if (!stored.allFinite() || value(F::r) <= 0 || value(F::fr) <= 0 ||
+          value(F::f_g) <= 0 || value(F::c_re) <= 0)
+        flags_(c) |= nonphysical_model | unusable_model;
+    } else {
+      for (std::size_t p = 0; p < fields.size(); ++p)
+        row(p) = stored(fields[p]);
+    }
     const auto norm2 =
         row(P::normI) * row(P::normI) + row(P::normQ) * row(P::normQ);
     if (!row.allFinite() || !std::isfinite(f) || f <= 0 || row(P::fp) <= 0 ||
@@ -110,7 +182,7 @@ TimeStreamSolver::TimeStreamSolver(const ModelParamsTable &input,
         row(P::normQ), norm2, row(P::Qc), row(P::A);
     // Qr and fr are fit diagnostics, not operands of this inverse. Preserve
     // computable results even when they are nonphysical, as v1 did.
-    if (!coefficients_.col(c).allFinite() || norm2 <= 0 || row(P::Qc) == 0) {
+    if ((flags_(c) & unusable_model) || !coefficients_.col(c).allFinite() || norm2 <= 0 || row(P::Qc) == 0) {
       flags_(c) |= unusable_model;
       // Safe vectorized operands; the channel is replaced by flagged NaN
       // below, without contaminating neighboring channels or dropping it.
@@ -214,9 +286,10 @@ void solve_into(Samples i, Samples q, const TimeStreamSolver &cal,
   r = (w.v.array().rowwise() * c.row(asymmetry).array() + w.u.array()) /
       w.denominator.array();
   const auto nan = std::numeric_limits<double>::quiet_NaN();
+  const bool physical = cal.model_params().model.name != S21WithGainLinTrend::name;
   for (Eigen::Index s = 0; s < i.rows(); ++s) {
     for (Eigen::Index ch = 0; ch < i.cols(); ++ch) {
-      std::uint8_t flag = valid;
+      std::uint16_t flag = valid;
       if (!std::isfinite(i(s, ch)) || !std::isfinite(q(s, ch))) {
         flag |= nonfinite_input;
       }
@@ -232,6 +305,18 @@ void solve_into(Samples i, Samples q, const TimeStreamSolver &cal,
       if (!std::isfinite(w.denominator(s, ch)) || !std::isfinite(x(s, ch)) ||
           !std::isfinite(r(s, ch))) {
         flag |= nonfinite_output;
+      }
+      if (physical) {
+        const auto driven = x(s, ch), loss = r(s, ch);
+        if (cal.b()(ch) != 0.) {
+          const auto state_norm = loss * loss + driven * driven;
+          const auto slope = 1. + 2. * cal.b()(ch) * driven / (state_norm * state_norm);
+          x(s, ch) = driven - cal.b()(ch) / state_norm;
+          if (std::isfinite(slope) && slope <= 0.) flag |= unstable_response;
+          if (!std::isfinite(slope) || !std::isfinite(x(s, ch))) flag |= nonfinite_output;
+        }
+        if (std::isfinite(loss) && std::isfinite(x(s, ch)) && (loss <= 0. || x(s, ch) <= -1.))
+          flag |= outside_domain;
       }
       flags(s, ch) = flag;
       if (flag) {
@@ -251,6 +336,7 @@ TimeStreamSolverResult solve_timestream(Samples i, Samples q,
   SolveWorkspace workspace;
   solve_into(i, q, cal, normalization, result.x, result.r, result.flags,
              workspace);
+  result.joint = solve_joint_timestream(i, q, cal, normalization);
   return result;
 }
 

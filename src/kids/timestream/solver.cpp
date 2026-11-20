@@ -37,14 +37,22 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
     std::vector<kr::Index> channels(ntones);
     std::iota(channels.begin(), channels.end(), 0);
     kr::ModelParamsTable cal;
-    if (options.has("fitreportfile")) {
+    if (options.has("fitreportfile") && options.has("model_params_nc"))
+        throw kr::Error(kr::ErrorCode::input, "choose ECSV or native acquisition model parameters");
+    if (options.has("model_params_nc")) {
+        const auto source = options.get_typed<std::string>("model_params_nc");
+        const auto stubs = options.has("stubs")
+            ? io::resolve_stubs(YAML::Load(options.get_typed<std::string>("stubs")), source)
+            : std::vector<io::AcquisitionStub>{};
+        cal = io::read_model_params_header(source, 0, stubs);
+    } else if (options.has("fitreportfile")) {
         std::string order =
             options.has("calibration_order") ? options.get_str("calibration_order") : "channel_id";
         if (order != "channel_id" && order != "input") {
             throw kr::Error(kr::ErrorCode::selection,
                             "calibration_order must be channel_id or input");
         }
-        cal = io::read_model_params_ecsv(options.get_str("fitreportfile"),
+        cal = io::read_model_params_ecsv(options.get_typed<std::string>("fitreportfile"),
                                         order == "input" ? std::span<const kr::Index>{channels}
                                                          : std::span<const kr::Index>{});
     } else {
@@ -190,6 +198,7 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
             }
         }
     }
+    result.joint = kr::solve_joint_timestream(data.is(), data.qs(), prepared, norm);
     result.data_out.meta = data.meta;
     result.data_out.meta.set("modelspec", prepared.model_params().model.name);
     result.data_out.meta.set("kind", std::string("SolvedTimeStream"));

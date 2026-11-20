@@ -1,5 +1,6 @@
 #include "netcdf_detail.h"
 #include "model_schema_detail.h"
+#include "joint_schema_detail.h"
 #include <charconv>
 #include <atomic>
 #include <csv_parser/parser.hpp>
@@ -7,6 +8,8 @@
 #include <numbers>
 #include <tula/ecsv/hdr.h>
 #include <unordered_map>
+#include <set>
+#include <tula/filename.h>
 
 namespace kids::io {
 using namespace reduce;
@@ -23,9 +26,186 @@ std::uint32_t fit_flag(double value) {
 }
 } // namespace
 
+namespace {
+const std::set<std::string> model_variables{
+    "Header.Toltec.ModelParams", "Header.Toltec.ModelParamsHeader",
+    "Header.Toltec.ModelParamsAccumLen"};
+
+std::set<std::string> stub_names(const detail::NcFile &file, const char *attribute) {
+    auto text = file.text_attribute(NC_GLOBAL, attribute);
+    if (!text) throw Error(ErrorCode::input, std::string("missing stub manifest: ") + attribute);
+    auto node = YAML::Load(*text);
+    if (!node.IsSequence() || node.size() == 0)
+        throw Error(ErrorCode::input, "stub manifest must be a nonempty list of variable names");
+    std::set<std::string> names;
+    for (const auto &entry : node) {
+        const auto name = entry.as<std::string>();
+        if (!names.insert(name).second || !file.maybe_var(name.c_str()))
+            throw Error(ErrorCode::input, "duplicate or missing stub variable: " + name);
+    }
+    return names;
+}
+
+void match_variable(const detail::NcFile &raw, const detail::NcFile &stub,
+                    const std::string &name) {
+    const auto a = raw.var(name.c_str()), b = stub.var(name.c_str());
+    if (raw.shape(a) != stub.shape(b) || raw.units(a) != stub.units(b))
+        throw Error(ErrorCode::input, "stub target shape/units differ: " + name);
+    nc_type ta, tb;
+    check(nc_inq_vartype(raw.id, a, &ta));
+    check(nc_inq_vartype(stub.id, b, &tb));
+    const auto n = detail::elements(raw.shape(a));
+    if (ta == NC_CHAR && tb == NC_CHAR) {
+        std::vector<char> left(n), right(n);
+        check(nc_get_var_text(raw.id, a, left.data()));
+        check(nc_get_var_text(stub.id, b, right.data()));
+        if (left == right) return;
+    } else if (ta != NC_CHAR && tb != NC_CHAR && ta != NC_STRING && tb != NC_STRING) {
+        std::vector<double> left(n), right(n);
+        raw.read(a, left); stub.read(b, right);
+        if (std::equal(left.begin(), left.end(), right.begin(),
+                       [](double x, double y) { return x == y || (std::isnan(x) && std::isnan(y)); })) return;
+    }
+    throw Error(ErrorCode::input, "stub target differs from acquisition: " + name);
+}
+
+std::filesystem::path select_model_source(const std::filesystem::path &source,
+                                          const std::vector<AcquisitionStub> &stubs) {
+    if (stubs.empty()) return source;
+    detail::NcFile raw(source);
+    for (const auto &application : stubs) {
+        detail::NcFile stub(application.filepath);
+        const auto fields = stub_names(stub, "tolteca_stub_fields");
+        const auto matches = stub_names(stub, "tolteca_stub_match");
+        if (fields != model_variables)
+            throw Error(ErrorCode::input, "native KIDs stubs must supply exactly the complete model group");
+        for (const auto *name : {"Master", "ObsNum", "SubObsNum", "ScanNum", "RoachIndex",
+                                "TargSweepObsNum", "TargSweepSubObsNum", "TargSweepScanNum",
+                                "AccumLen", "LoCenterFreq", "DriveAtten", "SenseAtten",
+                                "ToneFreq", "ToneAmp", "TonePhase", "ToneMask"}) {
+            if (!matches.contains(std::string("Header.Toltec.") + name))
+                throw Error(ErrorCode::input, std::string("model stub must match target header: ") + name);
+        }
+        for (const auto &name : matches) {
+            if (fields.contains(name) || !name.starts_with("Header.Toltec."))
+                throw Error(ErrorCode::input, "invalid model stub target match variable: " + name);
+            match_variable(raw, stub, name);
+        }
+    }
+    const auto variables = acquisition_variable_sources(source, stubs);
+    const auto selected = variables.find("Header.Toltec.ModelParams");
+    return selected == variables.end() ? source : selected->second;
+}
+} // namespace
+
+std::map<std::string, std::filesystem::path> acquisition_variable_sources(
+    const std::filesystem::path &source, const std::vector<AcquisitionStub> &stubs,
+    const std::vector<std::string> &required_matches) {
+    detail::NcFile raw(source);
+    std::map<std::string, std::filesystem::path> selected;
+    std::map<std::string, std::size_t> dimensions;
+    int ndims;
+    check(nc_inq_ndims(raw.id, &ndims));
+    for (int d = 0; d < ndims; ++d) {
+        char name[NC_MAX_NAME + 1]; std::size_t size;
+        check(nc_inq_dim(raw.id, d, name, &size));
+        dimensions[name] = size;
+    }
+    const std::set<std::string> coordinates{
+        "Data.TelescopeBackend.SourceRaAct", "Data.TelescopeBackend.SourceDecAct",
+        "Data.TelescopeBackend.ActParAng"};
+    auto present = [&](const std::string &name) {
+        return selected.contains(name) || raw.maybe_var(name.c_str()).has_value();
+    };
+    for (const auto &application : stubs) {
+        detail::NcFile stub(application.filepath);
+        const auto fields = stub_names(stub, "tolteca_stub_fields");
+        const auto matches = stub_names(stub, "tolteca_stub_match");
+        for (const auto &name : required_matches)
+            if (!matches.contains(name))
+                throw Error(ErrorCode::input, "stub must match target variable: " + name);
+        for (const auto &name : matches) {
+            if (fields.contains(name))
+                throw Error(ErrorCode::input, "stub payload overlaps target match: " + name);
+            match_variable(raw, stub, name);
+        }
+        auto remaining = fields;
+        auto group = [&](const std::set<std::string> &names, bool legacy_model) {
+            if (std::none_of(names.begin(), names.end(), [&](const auto &n) { return fields.contains(n); })) return;
+            if (!std::includes(fields.begin(), fields.end(), names.begin(), names.end()))
+                throw Error(ErrorCode::input, "stub must supply the complete coupled field group");
+            if (application.mode != StubMode::default_ ||
+                std::none_of(names.begin(), names.end(), present)) return;
+            const bool complete = legacy_model
+                ? present("Header.Toltec.ModelParams") && present("Header.Toltec.ModelParamsHeader")
+                : std::all_of(names.begin(), names.end(), present);
+            if (!complete) throw Error(ErrorCode::input, "cannot default a partially present coupled field group");
+            for (const auto &name : names) remaining.erase(name);
+        };
+        group(model_variables, true);
+        group(coordinates, false);
+        for (const auto &name : remaining) {
+            if (application.mode == StubMode::default_ && present(name)) continue;
+            const auto v = stub.var(name.c_str());
+            const auto shape = stub.shape(v);
+            std::vector<int> dims(shape.size());
+            check(nc_inq_vardimid(stub.id, v, dims.data()));
+            for (std::size_t d = 0; d < dims.size(); ++d) {
+                char dim_name[NC_MAX_NAME + 1];
+                check(nc_inq_dimname(stub.id, dims[d], dim_name));
+                const auto existing = dimensions.find(dim_name);
+                const bool model_dimension = model_variables.contains(name) &&
+                    (std::string_view(dim_name) == "modelParamsNum" ||
+                     std::string_view(dim_name) == "modelParamsHeaderLen");
+                if (!model_dimension && existing != dimensions.end() && existing->second != shape[d])
+                    throw Error(ErrorCode::shape, "stub dimension differs from acquisition: " + std::string(dim_name));
+                dimensions[dim_name] = shape[d];
+            }
+            selected[name] = application.filepath;
+        }
+    }
+    return selected;
+}
+
+std::vector<AcquisitionStub> resolve_stubs(const YAML::Node &entries,
+                                         const std::filesystem::path &input,
+                                         const std::filesystem::path &base) {
+    std::vector<AcquisitionStub> result;
+    if (!entries || entries.IsNull()) return result;
+    if (!entries.IsSequence()) throw Error(ErrorCode::input, "stubs must be an ordered list");
+    for (const auto &entry : entries) {
+        if (!entry.IsMap()) throw Error(ErrorCode::input, "stub entries must be mappings");
+        std::set<std::string> keys;
+        for (const auto &pair : entry) {
+            const auto key = pair.first.as<std::string>();
+            if (!keys.insert(key).second || (key != "filepath" && key != "path" && key != "name" && key != "mode"))
+                throw Error(ErrorCode::input, "unknown or duplicate stub key: " + key);
+        }
+        const auto mode = entry["mode"].as<std::string>();
+        if (mode != "override" && mode != "default") throw Error(ErrorCode::input, "stub mode must be override or default");
+        std::filesystem::path path;
+        if (entry["filepath"] && !entry["path"] && !entry["name"]) {
+            const auto value = entry["filepath"].as<std::string>();
+            if (value.empty()) throw Error(ErrorCode::input, "empty stub filepath");
+            path = std::filesystem::absolute(base / value);
+        } else if (!entry["filepath"] && entry["path"] && entry["name"]) {
+            const auto directory = entry["path"].as<std::string>(), name = entry["name"].as<std::string>();
+            if (directory.empty() || name.empty() || std::filesystem::path(name).is_absolute())
+                throw Error(ErrorCode::input, "stub rules require a directory and relative name");
+            path = tula::filename_utils::parse_pattern((base / directory / name).string(), input.string());
+        } else {
+            throw Error(ErrorCode::input, "stub requires filepath or both path and name");
+        }
+        result.push_back({path, mode == "override" ? StubMode::override : StubMode::default_});
+    }
+    return result;
+}
+
 struct ToltecAcquisition::Impl {
     detail::NcFile file;
     AcquisitionInfo info;
+    std::vector<AcquisitionStub> stubs;
+    std::filesystem::path model_source;
     const std::uint64_t source_token = next_source_token.fetch_add(1, std::memory_order_relaxed);
     int i, q;
     std::optional<Index> sweep_count(const char *name) const {
@@ -36,7 +216,9 @@ struct ToltecAcquisition::Impl {
             throw Error(ErrorCode::input, std::string("invalid sweep count: ") + name);
         return static_cast<Index>(value);
     }
-    explicit Impl(const std::filesystem::path &path) : file(path) {
+    explicit Impl(const std::filesystem::path &path,
+                  const std::vector<AcquisitionStub> &applications = {})
+        : file(path), stubs(applications), model_source(select_model_source(path, applications)) {
         i = file.var("Data.Toltec.Is");
         q = file.var("Data.Toltec.Qs");
         const auto shape = file.shape(i);
@@ -125,16 +307,29 @@ struct ToltecAcquisition::Impl {
         }
     }
 };
-ToltecAcquisition::ToltecAcquisition(const std::filesystem::path &path)
-    : impl_(std::make_unique<Impl>(path)) {}
+struct ToltecAcquisition::State {
+    std::unique_ptr<Impl> impl;
+    explicit State(const std::filesystem::path &path, const std::vector<AcquisitionStub> &stubs)
+        : impl(std::make_unique<Impl>(path, stubs)) {}
+};
+ToltecAcquisition::ToltecAcquisition(const std::filesystem::path &path,
+                                     const std::vector<AcquisitionStub> &stubs)
+    : state_(std::make_shared<State>(path, stubs)) {}
+ToltecAcquisition::ToltecAcquisition(std::shared_ptr<State> state) : state_(std::move(state)) {}
+ToltecAcquisition::Impl &ToltecAcquisition::get() const {
+    if (!is_open()) throw Error(ErrorCode::input, "ToltecAcquisition is closed");
+    return *state_->impl;
+}
+bool ToltecAcquisition::is_open() const noexcept { return state_ && bool(state_->impl); }
+void ToltecAcquisition::close() noexcept { if (state_) state_->impl.reset(); }
 ToltecAcquisition::~ToltecAcquisition() = default;
 ToltecAcquisition::ToltecAcquisition(ToltecAcquisition &&) noexcept = default;
 ToltecAcquisition &ToltecAcquisition::operator=(ToltecAcquisition &&) noexcept = default;
-const AcquisitionInfo &ToltecAcquisition::info() const noexcept { return impl_->info; }
+const AcquisitionInfo &ToltecAcquisition::info() const { return get().info; }
 void ToltecAcquisition::refresh() {
-    impl_ = std::make_unique<Impl>(std::filesystem::path(info().source));
+    state_->impl = std::make_unique<Impl>(std::filesystem::path(info().source), get().stubs);
 }
-BlockIndex ToltecAcquisition::identify_blocks(const AcquisitionOptions &options) const {
+BlockIndex ToltecAcquisition::identify_index(const AcquisitionOptions &options) const {
     if (!options.include_channel_axis && options.tone_block)
         throw Error(ErrorCode::selection, "tone block selection requires channel-axis projection");
     auto axes = options.include_channel_axis
@@ -143,10 +338,69 @@ BlockIndex ToltecAcquisition::identify_blocks(const AcquisitionOptions &options)
     axes.status = status(axes, options.completion);
     return axes;
 }
+namespace detail {
+struct BlocksData {
+    ToltecAcquisition source;
+    AcquisitionInfo info;
+    BlockIndex index;
+    BlocksData(ToltecAcquisition source_, BlockIndex index_)
+        : source(std::move(source_)), info(source.info()), index(std::move(index_)) {}
+};
+} // namespace detail
+Blocks ToltecAcquisition::identify_blocks(const AcquisitionOptions &options) const {
+    auto index = identify_index(options);
+    return Blocks(std::make_shared<const detail::BlocksData>(ToltecAcquisition(state_), std::move(index)));
+}
+Blocks::Blocks(std::shared_ptr<const detail::BlocksData> data) : data_(std::move(data)) {}
+const BlockIndex &Blocks::index() const { return data_->index; }
+const AcquisitionStatus &Blocks::status() const { return index().status; }
+const AcquisitionInfo &Blocks::info() const { return data_->info; }
+Index Blocks::size() const { return index().block_table.size(); }
+Block Blocks::at(Index position) const {
+    if (position < -size() || position >= size())
+        throw Error(ErrorCode::selection, "block position is out of range");
+    return Block(data_, position < 0 ? position + size() : position);
+}
+Block Blocks::last() const { return at(-1); }
+std::optional<Block> Blocks::last_complete() const {
+    if (auto id = status().last_complete_block) return at(*id);
+    return std::nullopt;
+}
+std::optional<Block> Blocks::ongoing() const {
+    if (auto id = status().ongoing_block) return at(*id);
+    return std::nullopt;
+}
+BlockData Blocks::read(Index block, std::span<const Index> channels,
+                       std::optional<SampleRange> samples) const {
+    return at(block).read(channels, samples);
+}
+BlockData Blocks::read_blocks(std::span<const Index> blocks, std::span<const Index> channels,
+                              std::optional<SampleRange> samples) const {
+    return data_->source.read_blocks(index(), blocks, channels, samples);
+}
+Block::Block(std::shared_ptr<const detail::BlocksData> data, Index id)
+    : data_(std::move(data)), id_(id) {}
+const BlockIndex &Block::index() const { return data_->index; }
+const AcquisitionInfo &Block::info() const { return data_->info; }
+SampleRange Block::samples() const { return index().block_table[id_].samples; }
+Index Block::data_kind() const { return index().block_table.data_kind(id_); }
+const BlockStatus &Block::status() const { return index().status.blocks.at(id_); }
+BlockData Block::read(std::span<const Index> channels, std::optional<SampleRange> samples) const {
+    return data_->source.read_block(index(), id_, channels, samples);
+}
+ModelParamsTable Block::model_params(std::optional<Index> header_slot) const {
+    return data_->source.model_params_table(index(), id_, header_slot);
+}
+ModelParamsTable Block::bind_model_params(ModelParamsTable table) const {
+    if (index().source_token != data_->source.get().source_token)
+        throw Error(ErrorCode::selection, "block belongs to an earlier acquisition refresh");
+    return reduce::bind_model_params(std::move(table), index(), id_);
+}
+
 SampleChunk ToltecAcquisition::read(SampleRange range, std::span<const Index> channels) const {
     if (range.begin < 0 || range.end < range.begin || range.end > info().samples)
         throw Error(ErrorCode::selection, "sample range is outside the acquisition extent");
-    const auto &f = impl_->file;
+    const auto &f = get().file;
     auto columns = select_channels(info().channels, channels);
     SampleChunk result;
     auto select = [&](int v) -> Matrix {
@@ -160,8 +414,8 @@ SampleChunk ToltecAcquisition::read(SampleRange range, std::span<const Index> ch
         }
         return out;
     };
-    result.i = select(impl_->i);
-    result.q = select(impl_->q);
+    result.i = select(get().i);
+    result.q = select(get().q);
     if (info().time_fields) {
         result.time = f.rows(f.var(info().time_variable.c_str()), range);
     } else {
@@ -172,7 +426,7 @@ SampleChunk ToltecAcquisition::read(SampleRange range, std::span<const Index> ch
 BlockData ToltecAcquisition::read_blocks(const BlockIndex &index,
         std::span<const Index> blocks, std::span<const Index> channels,
         std::optional<SampleRange> samples) const {
-    if (index.source_token != impl_->source_token || index.samples != SampleRange{0, info().samples})
+    if (index.source_token != get().source_token || index.samples != SampleRange{0, info().samples})
         throw Error(ErrorCode::selection, "block index belongs to another acquisition or an earlier refresh");
     auto selected = select_blocks(index, blocks);
     auto range = block_sample_range(index, selected);
@@ -193,7 +447,7 @@ BlockData ToltecAcquisition::read_block(const BlockIndex &index, Index block,
     return read_blocks(index, std::span<const Index>(&block, 1), channels, samples);
 }
 std::vector<double> ToltecAcquisition::lo_hz() const {
-    auto &f = impl_->file;
+    auto &f = get().file;
     int v = f.var("Data.Toltec.LoFreq");
     auto shape = f.shape(v);
     if (shape.size() != 1 || shape[0] < static_cast<std::size_t>(info().samples)) {
@@ -214,7 +468,7 @@ std::vector<double> ToltecAcquisition::lo_hz() const {
 std::optional<std::vector<std::uint32_t>> ToltecAcquisition::packet_counts() const {
     // Tlaloc records PacketCount at Ts column 3, as uint32 bits in NC_INT.
     if (info().time_variable != "Data.Toltec.Ts" || info().time_fields < 4) return {};
-    auto &f = impl_->file;
+    auto &f = get().file;
     const auto v = f.var("Data.Toltec.Ts");
     nc_type type;
     check(nc_inq_vartype(f.id, v, &type));
@@ -238,7 +492,7 @@ std::optional<std::vector<std::uint32_t>> ToltecAcquisition::packet_counts() con
     return result;
 }
 Matrix ToltecAcquisition::tone_hz() const {
-    auto &f = impl_->file;
+    auto &f = get().file;
     int v = f.var("Header.Toltec.ToneFreq");
     auto shape = f.shape(v);
     if (shape.size() == 1) {
@@ -254,7 +508,7 @@ Matrix ToltecAcquisition::tone_hz() const {
 }
 BlockIndex ToltecAcquisition::sample_index(IndexOptions options,
                                             std::span<const SampleRange> explicit_blocks) const {
-    auto &f = impl_->file;
+    auto &f = get().file;
     if (options.sample_origin != 0) {
         throw Error(ErrorCode::selection, "file sample coordinates start at zero");
     }
@@ -299,7 +553,7 @@ BlockIndex ToltecAcquisition::sample_index(IndexOptions options,
         ranges.push_back({start, info().samples});
     }
     auto result = index_sweep(lo, options, ranges);
-    result.source_token = impl_->source_token;
+    result.source_token = get().source_token;
     for (Index b = 0; b < result.block_table.size(); ++b) {
         const auto samples = result.block_table[b].samples;
         const auto kind = kinds[samples.begin];
@@ -313,15 +567,11 @@ BlockIndex ToltecAcquisition::sample_index(IndexOptions options,
 BlockIndex ToltecAcquisition::index(IndexOptions options,
                                      std::span<const SampleRange> explicit_blocks,
                                      std::optional<Index> tone_block) const {
-    auto &f = impl_->file;
+    auto &f = get().file;
     auto result = sample_index(options, explicit_blocks);
     auto tones = tone_hz();
     const Index nb = result.block_table.size(), nc = info().channels.size();
-    const bool single_block = info().obs_type < 2;
-    if (single_block && tones.rows() != 1 && !tone_block) {
-        throw Error(ErrorCode::selection, "multiple tone blocks: specify --tone-block");
-    }
-    if ((!single_block && (tones.rows() < nb || tone_block)) ||
+    if ((!tone_block && tones.rows() < nb) || (tone_block && nb != 1) ||
         (tone_block && (*tone_block < 0 || *tone_block >= tones.rows()))) {
         throw Error(ErrorCode::shape, "tone blocks do not match acquisition index");
     }
@@ -360,7 +610,7 @@ BlockIndex ToltecAcquisition::index(IndexOptions options,
     }
     result.chan_axis = ChanAxisTable(nb * nc);
     for (Index b = 0; b < nb; ++b) {
-        const Index source = single_block ? tone_block.value_or(0) : b;
+        const Index source = tone_block.value_or(b);
         // numSweeps can reserve future header slots before they are populated.
         // Only acquired blocks participate in the axis and its validation.
         if (!tones.row(source).allFinite())
@@ -381,15 +631,15 @@ BlockIndex ToltecAcquisition::index(IndexOptions options,
     return result;
 }
 AcquisitionStatus ToltecAcquisition::status(const BlockIndex &index, CompletionEvidence evidence) const {
-    if (index.source_token != impl_->source_token || index.samples != SampleRange{0, info().samples})
+    if (index.source_token != get().source_token || index.samples != SampleRange{0, info().samples})
         throw Error(ErrorCode::selection, "completion index belongs to another acquisition or an earlier refresh");
     validate_index(index);
     auto steps = info().sweep_steps, repeats = info().samples_per_step;
     if (info().obs_type < 2 && (index.block_table.data_kind.unaryExpr([](Index kind) { return (kind & 7) != 0; })).any()) {
         // An observed sweep can occur in a timestream-labelled mixed file.
         // Pure timestreams must not interpret unused sweep-count headers.
-        steps = impl_->sweep_count("Header.Toltec.NumSweepSteps");
-        repeats = impl_->sweep_count("Header.Toltec.NumSamplesPerSweepStep");
+        steps = get().sweep_count("Header.Toltec.NumSweepSteps");
+        repeats = get().sweep_count("Header.Toltec.NumSamplesPerSweepStep");
     }
     std::vector<SweepExpectation> expected;
     if (steps && repeats)
@@ -400,19 +650,22 @@ AcquisitionStatus ToltecAcquisition::status(const BlockIndex &index, CompletionE
     if (const auto packets = packet_counts()) result.packet_check = inspect_packets(index, *packets);
     return result;
 }
-ModelParamsTable ToltecAcquisition::model_params_table(std::optional<Eigen::Index> block) const {
-    auto &f = impl_->file;
+ModelParamsTable ToltecAcquisition::model_params_table(const BlockIndex &index, Index block,
+                                                       std::optional<Index> header_slot) const {
+    if (index.source_token != get().source_token || index.samples != SampleRange{0, info().samples})
+        throw Error(ErrorCode::selection, "model index belongs to another acquisition or an earlier refresh");
+    (void)select_blocks(index, std::span<const Index>(&block, 1));
+    return bind_model_params(read_model_params_header(header_slot.value_or(block)), index, block);
+}
+namespace {
+ModelParamsTable read_header_model(const detail::NcFile &f, const std::string &source,
+                                  Index b, std::span<const Index> channels) {
     int v = f.var("Header.Toltec.ModelParams"), h = f.var("Header.Toltec.ModelParamsHeader");
     auto shape = f.shape(v), hs = f.shape(h);
     if (shape.size() != 3 || hs.size() != 2 || hs[0] != shape[1] ||
-        shape[2] != info().channels.size() || !hs[1]) {
+        shape[2] != channels.size() || !hs[1]) {
         throw Error(ErrorCode::shape, "invalid header model_params layout");
     }
-    if (!block && shape[0] != 1) {
-        throw Error(ErrorCode::model_params,
-                    "multiple header model blocks: specify a model_params block");
-    }
-    auto b = block.value_or(0);
     if (b < 0 || static_cast<std::size_t>(b) >= shape[0]) {
         throw Error(ErrorCode::selection, "model_params block is out of range");
     }
@@ -442,9 +695,11 @@ ModelParamsTable ToltecAcquisition::model_params_table(std::optional<Eigen::Inde
     };
     ModelParamsTable cal;
     cal.model = S21WithGainLinTrend::schema(); // legacy header profile
-    cal.channels = info().channels;
+    cal.channels.assign(channels.begin(), channels.end());
     if (auto schema = f.text_attribute(v, ("model_schema_" + std::to_string(b)).c_str()); schema && !schema->empty())
         cal.model = detail::read_model_schema(YAML::Load(*schema));
+    if (auto groups = f.text_attribute(v, ("joint_models_" + std::to_string(b)).c_str()); groups && !groups->empty())
+        cal.joint_models = detail::read_joint_models(YAML::Load(*groups));
     // Files predating explicit schemas use the v1 gainlintrend profile.
     cal.parameters.resize(shape[2], cal.model.parameters.size());
     cal.f_in_hz = row("f_in").transpose();
@@ -457,11 +712,41 @@ ModelParamsTable ToltecAcquisition::model_params_table(std::optional<Eigen::Inde
     for (std::size_t p = 0; p < cal.model.parameters.size(); ++p) {
         cal.parameters.col(p) = row(cal.model.parameters[p].name).transpose();
     }
-    cal.source = info().source + "#Header.Toltec.ModelParams[" + std::to_string(b) + "]";
-    if (f.maybe_var("Header.Toltec.ModelParamsAccumLen")) {
-        cal.accumlen = f.scalar("Header.Toltec.ModelParamsAccumLen");
+    cal.source = source + "#Header.Toltec.ModelParams[" + std::to_string(b) + "]";
+    if (auto a = f.maybe_var("Header.Toltec.ModelParamsAccumLen")) {
+        const auto dims = f.shape(*a);
+        if (detail::elements(dims) == 1) {
+            cal.accumlen = f.scalar("Header.Toltec.ModelParamsAccumLen");
+        } else if (dims == std::vector<std::size_t>{shape[0]}) {
+            const std::size_t slot = b;
+            double value;
+            check(nc_get_var1_double(f.id, *a, &slot, &value));
+            f.decode(*a, {&value, 1});
+            cal.accumlen = value;
+        } else {
+            throw Error(ErrorCode::shape, "model accumulation length must be scalar or per header slot");
+        }
     }
     return cal;
+}
+} // namespace
+
+ModelParamsTable ToltecAcquisition::read_model_params_header(Index b) const {
+    const auto &impl = get();
+    if (impl.stubs.empty()) return read_header_model(impl.file, info().source, b, info().channels);
+    detail::NcFile model(impl.model_source);
+    return read_header_model(model, impl.model_source.string(), b, info().channels);
+}
+
+ModelParamsTable read_model_params_header(const std::filesystem::path &source, Index slot,
+                                          const std::vector<AcquisitionStub> &stubs) {
+    const auto selected = select_model_source(source, stubs);
+    detail::NcFile model(selected);
+    const auto shape = model.shape(model.var("Header.Toltec.ModelParams"));
+    if (shape.size() != 3) throw Error(ErrorCode::shape, "invalid header model_params layout");
+    std::vector<Index> channels(shape[2]);
+    std::iota(channels.begin(), channels.end(), Index{0});
+    return read_header_model(model, selected.string(), slot, channels);
 }
 
 ModelParamsTable read_model_params_ecsv(const std::filesystem::path &path,
@@ -498,6 +783,7 @@ ModelParamsTable read_model_params_ecsv(const std::filesystem::path &path,
     const auto meta = detail::ecsv_metadata(header.meta());
     if (meta["schema"] && meta["schema"].as<std::string>() != "kids.fit/1")
         throw Error(ErrorCode::model_params, "unsupported fit report schema");
+    if (meta["joint_models"]) cal.joint_models = detail::read_joint_models(meta["joint_models"]);
     const bool explicit_schema = static_cast<bool>(meta["model_schema"]);
     if (explicit_schema) cal.model = detail::read_model_schema(meta["model_schema"]);
     if (meta["model"] && meta["model"].as<std::string>() != cal.model.name)

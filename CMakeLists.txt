@@ -11,6 +11,8 @@ project(
 include(CTest)
 include(GNUInstallDirs)
 
+option(KIDS_BUILD_DOCS "Enable the Doxygen API documentation target" OFF)
+
 find_package(TulaCMake 3 CONFIG REQUIRED)
 find_package(Eigen3 3.4 CONFIG REQUIRED)
 find_package(netCDF CONFIG REQUIRED)
@@ -35,6 +37,7 @@ add_library(kids_reduction STATIC
     src/kids/reduce/acquisition.cpp
     src/kids/reduce/sweep.cpp
     src/kids/reduce/timestream.cpp
+    src/kids/reduce/joint.cpp
 )
 add_library(kids::reduce ALIAS kids_reduction)
 set_target_properties(kids_reduction PROPERTIES EXPORT_NAME reduce POSITION_INDEPENDENT_CODE ON)
@@ -50,7 +53,7 @@ add_library(kids::fitting ALIAS kids_fitting)
 set_target_properties(kids_fitting PROPERTIES EXPORT_NAME fitting POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(kids_fitting PUBLIC kids::reduce PRIVATE tula::fitting)
 
-add_library(kids_io STATIC src/kids/io/reader.cpp src/kids/io/writer.cpp)
+add_library(kids_io STATIC src/kids/io/reader.cpp src/kids/io/writer.cpp src/kids/io/joint_writer.cpp)
 add_library(kids::io ALIAS kids_io)
 set_target_properties(kids_io PROPERTIES EXPORT_NAME io POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(kids_io PUBLIC kids::reduce PRIVATE netCDF::netcdf tula::ecsv)
@@ -92,6 +95,7 @@ target_sources(
         src/kids/toltec/timestream.cpp
         src/kids/timestream/solver.cpp
         src/kids/timestream/solverresult.cpp
+        src/kids/io/joint_writer_cxx.cpp
 )
 target_include_directories(
     kids
@@ -186,4 +190,8 @@ if(KIDS_BUILD_TESTS)
         )
     endif()
     add_subdirectory(tests)
+endif()
+
+if(KIDS_BUILD_DOCS)
+    add_subdirectory(docs)
 endif()

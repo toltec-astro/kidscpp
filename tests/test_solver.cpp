@@ -64,7 +64,9 @@ TEST(TimestreamSolver, ConvertsIqToDetuningAndDissipation) {
     const kids::TimeStreamSolver solver{
         {{"exmode", "seq"}, {"extra_output", false}, {"normalization", 1.0}}};
 
-    const auto result = solver(data);
+    auto result = solver(data);
+    result.flags(1,0) = kids::reduce::outside_domain;
+    result.flags(2,0) = kids::reduce::unstable_response;
 
     ASSERT_EQ(result.data_out.xs.data.rows(), 4);
     ASSERT_EQ(result.data_out.xs.data.cols(), 1);
@@ -91,9 +93,9 @@ TEST(TimestreamSolver, ConvertsIqToDetuningAndDissipation) {
     output.getVar("kind").getVar(kind.data());
     EXPECT_EQ(std::string(kind.data()), "SolvedTimeStream");
     EXPECT_EQ(kind.back(), '\0');
-    std::array<unsigned char, 4> flags{};
+    std::array<unsigned short, 4> flags{};
     output.getVar("Data.Kids.flags").getVar(flags.data());
-    EXPECT_EQ(flags, (std::array<unsigned char, 4>{0, 0, 0, 0}));
+    EXPECT_EQ(flags, (std::array<unsigned short, 4>{0, 256, 2048, 0}));
     double fit_flag = 0;
     output.getVar("Header.Kids.fit_flag").getVar(&fit_flag);
     EXPECT_EQ(fit_flag, 256);

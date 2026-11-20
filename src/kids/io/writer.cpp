@@ -1,5 +1,6 @@
 #include "netcdf_detail.h"
 #include "model_schema_detail.h"
+#include <kids/model/flags.h>
 #include <unordered_set>
 #include <fstream>
 #include <iomanip>
@@ -148,9 +149,19 @@ struct TimeStreamWriter::Impl {
         auto &p = product;
         p.common(input, "SolvedTimeStream");
         if (axes) {
+            const auto &model = cal.model_params();
+            if (!model.block || model.source_token != axes->source_token)
+                throw Error(ErrorCode::selection, "output requires model parameters bound to its block index");
+            (void)select_blocks(*axes, std::span<const Index>(&*model.block, 1));
+            const auto block = axes->block_table[*model.block];
+            if (block.data_kind != 8 || range.begin < block.samples.begin ||
+                range.end > block.samples.end)
+                throw Error(ErrorCode::selection, "output samples must belong to the model parameters' timestream block");
             put_axes(p, input, *axes);
         }
         p.text("calibration_source", cal.model_params().source);
+        if (cal.model_params().block)
+            p.number("model_params_block", *cal.model_params().block);
         p.text("model", cal.model_params().model.name);
         p.text("model_schema", YAML::Dump(detail::model_schema_node(cal.model_params().model)));
         p.number("iq_normalization", norm);
@@ -165,13 +176,13 @@ struct TimeStreamWriter::Impl {
         int rows = p.dim("sample", range.size()), cols = p.dim("chan", channels);
         x = p.var("x", NC_DOUBLE, {rows, cols});
         r = p.var("r", NC_DOUBLE, {rows, cols});
-        flags = p.var("flags", NC_UBYTE, {rows, cols});
+        flags = p.var("flags", NC_USHORT, {rows, cols});
         p.text("flag_meanings",
                "nonfinite_input singular_response nonfinite_output "
-               "invalid_calibration",
+               "invalid_model recovery_failed condition_high outside_domain unstable_response",
                flags);
-        const unsigned char masks[]{1, 2, 4, 8};
-        check(nc_put_att_uchar(p.file.id, flags, "flag_masks", NC_UBYTE, 4, masks));
+        const unsigned short masks[]{1, 2, 4, 8, 16, 32, 256, 2048};
+        check(nc_put_att_ushort(p.file.id, flags, "flag_masks", NC_USHORT, 8, masks));
         p.text("units", "1", x);
         p.text("units", "1", r);
         sample = p.var("sample_index", NC_INT64, {rows});
@@ -182,8 +193,17 @@ struct TimeStreamWriter::Impl {
         const unsigned char quality_masks[]{1, 2};
         check(nc_put_att_uchar(p.file.id, quality, "flag_masks", NC_UBYTE, 2, quality_masks));
         if (!cal.model_params().fit_flags.empty()) {
-            p.put_ints(p.var("fit_flag", NC_INT64, {cols}),
-                       std::span(cal.model_params().fit_flags));
+            const auto v = p.var("fit_flag", NC_INT64, {cols});
+            p.put_ints(v, std::span(cal.model_params().fit_flags));
+            std::string meanings;
+            std::vector<long long> masks;
+            for (const auto &[name, mask] : fit_flag_definitions) {
+                if (!meanings.empty()) meanings += " ";
+                meanings += name;
+                masks.push_back(mask);
+            }
+            p.text("flag_meanings", meanings, v);
+            check(nc_put_att_longlong(p.file.id, v, "flag_masks", NC_INT64, masks.size(), masks.data()));
         }
         auto put_cal = [&](const char *name, const Eigen::VectorXd &data,
                            const char *units = nullptr) {
@@ -195,9 +215,12 @@ struct TimeStreamWriter::Impl {
         };
         put_cal("f_in", cal.model_params().f_in_hz, "Hz");
         if (cal.model_params().f_out_hz.size()) put_cal("f_out", cal.model_params().f_out_hz, "Hz");
+        const std::string parameter_prefix = cal.model_params().model.name == S21WithGainLinTrend::name
+                                                ? "" : "model_";
+        p.text("model_parameter_prefix", parameter_prefix);
         for (std::size_t n = 0; n < cal.model_params().model.parameters.size(); ++n) {
             const auto &column = cal.model_params().model.parameters[n];
-            put_cal(column.name.c_str(), cal.model_params().parameters.col(n), column.unit.c_str());
+            put_cal((parameter_prefix + column.name).c_str(), cal.model_params().parameters.col(n), column.unit.c_str());
         }
         if (time_fields) {
             time = p.var("time_values", NC_DOUBLE, {rows, p.dim("time_field", time_fields)});
@@ -226,7 +249,7 @@ void TimeStreamWriter::append(Index start, const TimeStreamSolverResult &s, Samp
     int f = o.product.file.id;
     check(nc_put_vara_double(f, o.x, offset, count, s.x.data()));
     check(nc_put_vara_double(f, o.r, offset, count, s.r.data()));
-    check(nc_put_vara_uchar(f, o.flags, offset, count, s.flags.data()));
+    check(nc_put_vara_ushort(f, o.flags, offset, count, s.flags.data()));
     std::vector<long long> samples(s.x.rows());
     std::iota(samples.begin(), samples.end(), start);
     check(nc_put_vara_longlong(f, o.sample, offset, count, samples.data()));
@@ -235,6 +258,9 @@ void TimeStreamWriter::append(Index start, const TimeStreamSolverResult &s, Samp
         Matrix contiguous = time;
         check(nc_put_vara_double(f, o.time, offset, tc, contiguous.data()));
     }
+    int sample_dim;
+    check(nc_inq_dimid(f, "sample", &sample_dim));
+    append_joint_timestream(f, sample_dim, start - o.range.begin, s.joint);
     o.next += s.x.rows();
 }
 void TimeStreamWriter::finish() {

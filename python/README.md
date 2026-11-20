@@ -91,9 +91,9 @@ Numerical operations borrow **CPU NumPy arrays** without hidden copies:
   Table identity columns require the native Eigen index dtype (`np.intp` in
   these builds), and tone-mask columns use bool; floating identity columns
   are rejected rather than silently rounded or truncated.
-- NetCDF calls through this binding keep the GIL. A reader owns one handle;
-  `close()` or context exit releases it. Read results survive close/refresh.
-  A refreshed reader needs a newly inspected index. This is not a guarantee
+- NetCDF calls through this binding keep the GIL. An acquisition and its bound
+  blocks share one file handle; explicit `close()` or context exit closes it.
+  Loaded results survive close/refresh. A refreshed reader needs newly identified blocks. This is not a guarantee
   that other NetCDF bindings or an acquisition writer are synchronized.
 - Native scientific failures raise `ReductionError` (a `ValueError`) with a
   stable `.code`: `shape`, `selection`, `frequency`, `calibration`,
@@ -110,10 +110,10 @@ For already resident Python data, construct block data from an identified native
 import numpy as np
 from kidscpp import reduce as kr
 
-def reduce_block(index, block, i, q, channels):
+def reduce_block(index, block_id, i, q, channels):
     raw = kr.BlockView(index, np.ascontiguousarray(i, dtype=np.float64),
                       np.ascontiguousarray(q, dtype=np.float64), channels,
-                      blocks=[block])
+                      blocks=[block_id])
     return kr.SweepReduce()(raw)
 ```
 
@@ -125,7 +125,7 @@ identities are copied into the Python wrapper so they remain stable. Its `.i`,
 and original owners. Values changed through another alias before a call are
 visible; concurrent writes during a call are forbidden.
 
-Native `read_block` returns `BlockData`, moving the read buffers into owned
+Native `block.read()` returns `BlockData`, moving the read buffers into owned
 storage. `BlockData(index, i, q, channels, ...)` is also available for an explicit
 independent copy. Both types feed the same `SweepReduce` and `TimestreamReduce`
 implementations; reduced outputs own their storage. No Python installation
@@ -143,12 +143,12 @@ from kidscpp.io import ToltecAcquisition
 from kidscpp.workflow import BlockIdentify, BlockIdentifyConfig, SweepFitter
 
 with ToltecAcquisition("tune.nc") as acquisition:
-    index = BlockIdentify(BlockIdentifyConfig(
+    blocks = BlockIdentify(BlockIdentifyConfig(
         completion=kr.CompletionEvidence(last_block_complete=True)))(acquisition)
-    block = index.status.last_complete_block
+    block = blocks.last_complete
     if block is None:
         raise ValueError("No complete block is available")
-    raw = acquisition.read_block(index, block)
+    raw = block.read()
     sweep = kr.SweepReduce()(raw)
 fitted = SweepFitter()(sweep)
 print(fitted.model_params.model.name, fitted.model_params.fit_flags)
@@ -156,19 +156,45 @@ print(fitted.model_params.model.name, fitted.model_params.fit_flags)
 
 Do not assert completion merely because a file exists. Rolling callers use
 explicit completion evidence or opt into the documented coverage heuristic.
-Use `read_block(index, block, channels=[5, 0])` to select/reorder raw columns;
-the original index retains all input channel/probe rows. `read_blocks` supports
+Use `block.read(channels=[5, 0])` to select/reorder raw columns;
+the original index retains all input channel/probe rows. `blocks.read_blocks` supports
 multiple blocks in acquisition order. No tone matrix is supplied to the reducer:
 frequencies derive from the identified axes. Refresh requires a new index before
 further reads. Already-read block data survives close/refresh.
+
+`blocks` and its selected blocks retain the native acquisition state. Dropping
+Python variables does not close a source still needed by a block. Explicit
+`acquisition.close()` or exiting its `with` scope disables all associated file
+reads; loaded raw/reduced arrays remain usable. Refresh requires new bound
+blocks; old metadata stays unchanged. `blocks.index` exports a detached copy of
+the otherwise read-only bound index. Low-level `acquisition.identify_index()`
+and checked `read_block(index, id)` remain available for index-based consumers.
+
+`blocks.last` and `blocks.read(block=-1)` select the last observed block, which
+may be ongoing. `blocks.last_complete` and `blocks.ongoing` return a block or
+`None`. Empty collections reject last-block reads. `blocks[-1]`, `len(blocks)`
+and iteration are also supported. Block properties include `id`, `samples`,
+`data_kind`, `status`, `index` and `info`. Blocks have no public constructor
+accepting a separately supplied acquisition/index/ID.
 
 Model parameter names, units and count are carried by `ModelSchema`; the Python
 adapter does not invent fitted-parameter columns. Unknown schemas can be stored
 and inspected. Evaluation/fitting currently supports gainlintrend only.
 
-For resident I/Q, construct `kr.TimeStreamSolver(model_params, channel_ids)`
-once and call `solver(i, q, normalization)` for each chunk. `TimestreamReduce`
-takes `BlockData` or `BlockView` and the solver, adding explicit GrPPI execution.
+Model parameters belong to a block. Use
+`block.model_params()` for its header model, or
+`block.bind_model_params(table)` for an ECSV/resident table. The
+returned `ModelParamsTable.block` names the input block to which it applies,
+not the earlier sweep that produced the model. Header slot defaults to the
+block ID; an optional `header_slot=` override is explicit. Unused header slots
+can be inspected without binding using `read_model_params_header(slot)`.
+
+Construct `kr.TimeStreamSolver(model_params, channel_ids)` once per block.
+`TimestreamReduce` takes `BlockData` or `BlockView` for one timestream block and
+its solver, checks block/acquisition and channel identity, and adds explicit
+GrPPI execution. Reuse that solver across the block's chunks. After refreshing
+the acquisition, identify and bind again. Direct `solver(i, q, normalization)`
+calls remain available with unbound tables for resident-array math.
 `DataProdOutput` writes reduced sweeps or fitted
 reports; its `timestream()` writer supports chunked append/finalize.
 
