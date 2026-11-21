@@ -5,7 +5,9 @@
 namespace kids::reduce {
 std::vector<JointTimeStreamResult>
 solve_joint_timestream(Samples i, Samples q, const TimeStreamSolver &prepared,
-                       double normalization) {
+                       double normalization,
+                       std::map<std::string, JointSolveCheckpoint> *checkpoints,
+                       const std::vector<bool> &reset, double state_step_max) {
   const auto &table = prepared.model_params();
   if (i.cols() != prepared.channels() || q.rows() != i.rows() ||
       q.cols() != i.cols())
@@ -50,6 +52,7 @@ solve_joint_timestream(Samples i, Samples q, const TimeStreamSolver &prepared,
       continue;
     JointTimeStreamResult out;
     out.calibration = source;
+    out.state_step_max = state_step_max;
     auto &cal = out.calibration;
     auto &model = cal.model;
     const auto selected = positions.size();
@@ -73,8 +76,9 @@ solve_joint_timestream(Samples i, Samples q, const TimeStreamSolver &prepared,
             model.iq_covariance(k + a * selected, l + b * selected) =
                 source.model.iq_covariance(p + a * m, original[l] + b * m);
     }
-    JointTimeStreamSolver solver(model, cal.rank_rtol, cal.condition_max);
-    auto solved = solver.solve(real, imag, normalization);
+    JointTimeStreamSolver solver(model, cal.rank_rtol, cal.condition_max, true, state_step_max);
+    auto solved = solver.solve(real, imag, normalization,
+        checkpoints ? &(*checkpoints)[cal.group_id] : nullptr, reset);
     out.r = std::move(solved.r);
     out.fr = std::move(solved.fr);
     out.flags = std::move(solved.flags);
@@ -88,6 +92,7 @@ solve_joint_timestream(Samples i, Samples q, const TimeStreamSolver &prepared,
     out.noise_amplification = solver.noise_amplification();
     out.calibration_flags = solver.flags();
     if (cal.fit_flag & fit_unusable) {
+      if (checkpoints) checkpoints->erase(cal.group_id);
       out.calibration_flags |= invalid_model;
       for (Index s = 0; s < out.flags.size(); ++s)
         out.flags(s) |= invalid_model;

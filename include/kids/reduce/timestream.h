@@ -14,6 +14,7 @@
 #include <kids/data/views.h>
 #include <kids/model/schema.h>
 #include <optional>
+#include <map>
 #include <string>
 
 namespace kids::reduce {
@@ -84,7 +85,7 @@ enum SampleFlag : std::uint16_t {
   ambiguous_solution = 128,
   iteration_limit = 512,
   stalled = 1024,
-  outside_domain = 256, ///< Nonpositive physical loss or intrinsic resonance frequency.
+  outside_domain = 256, ///< Physical bounds or allowed sweep/continuity displacement exceeded.
   unstable_response = 2048 ///< Fixed-b stationary derivative is nonpositive.
 };
 
@@ -94,6 +95,12 @@ struct SolveWorkspace {
   /// Prepare scratch dimensions; reusing equal dimensions avoids new allocation.
   void resize(Eigen::Index samples, Eigen::Index channels);
 };
+/// Detached accepted state for ordered chunks from one calibration and stream.
+/// Empty state re-anchors to the sweep. Never reuse across different calibrations.
+struct JointSolveCheckpoint {
+  Eigen::VectorXd state;
+};
+
 /// Labeled group output. x columns are channel-major, then resonator.
 /// Diagnostics use dr/r_ref and dfr/(2*r_ref*fr_ref), alternating by resonator.
 struct JointTimeStreamResult {
@@ -104,13 +111,16 @@ struct JointTimeStreamResult {
   Eigen::Array<std::uint16_t, Eigen::Dynamic, 1> flags;
   Index rank{};
   double condition{};
+  double state_step_max{.25};
   std::uint8_t calibration_flags{};
 };
 
 /// Execute all selected groups using exact channel identities and fixed weights.
 /// Partial channel selections retain every resonator and expose rank failure.
 [[nodiscard]] std::vector<JointTimeStreamResult> solve_joint_timestream(
-    Samples i, Samples q, const TimeStreamSolver &, double normalization = 1.);
+    Samples i, Samples q, const TimeStreamSolver &, double normalization = 1.,
+    std::map<std::string, JointSolveCheckpoint> *checkpoints = nullptr,
+    const std::vector<bool> &reset = {}, double state_step_max = .25);
 
 /// Owned (sample, channel) frequency-shift/loss outputs and SampleFlag bits.
 struct TimeStreamSolverResult {

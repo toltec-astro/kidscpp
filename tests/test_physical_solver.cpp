@@ -230,7 +230,7 @@ TEST(PhysicalSolver, FixedDriveSolvingRecoversLoadingAndRejectsUnstableSamples) 
 
 TEST(JointSolver, CompetingSolutionsRemainAmbiguousDespiteFullReferenceRank) {
   auto model=pair_model();
-  JointTimeStreamSolver solver(model);
+  JointTimeStreamSolver solver(model, 1e-8, std::numeric_limits<double>::infinity(), false);
   Eigen::VectorXd response; Matrix jac;
   solver.response(Eigen::VectorXd::Zero(4),response,jac);
   Matrix i=response.head(2).transpose(),q=response.tail(2).transpose();
@@ -267,4 +267,54 @@ TEST(JointSolver, OverdeterminedNonlinearStatesUseFixedDriveAndFullJacobian) {
     EXPECT_NEAR(solved.r(0,j),model.r(j)*(1+state(2*j)),1e-12);
     EXPECT_NEAR(solved.fr(0,j),model.fr(j)*(1+2*model.r(j)*state(2*j+1)),.02);
   }
+}
+
+TEST(JointSolver, SweepAnchorContinuityChunksAndGaps) {
+  auto model=pair_model(); model.coupling(0,1)=model.coupling(1,0)=0;
+  JointTimeStreamSolver solver(model);
+  Matrix i(30,2),q(30,2),truth(30,2);
+  for (Index k=0;k<30;++k) {
+    Eigen::VectorXd state=Eigen::VectorXd::Zero(4),y; Matrix jac;
+    state(1)=state(3)=-.2+.9*k/29;
+    solver.response(state,y,jac);
+    i.row(k)=y.head(2).transpose(); q.row(k)=y.tail(2).transpose();
+    truth.row(k)=(model.fr.array()*(1+2*model.r.array()*state(1))).matrix().transpose();
+  }
+  auto full=solver.solve(i,q);
+  EXPECT_TRUE((full.flags==valid).all());
+  EXPECT_LT((full.fr-truth).cwiseAbs().maxCoeff(),.02);
+  for (Index chunk:{1,7,40}) {
+    JointSolveCheckpoint checkpoint;
+    for (Index k=0;k<30;k+=chunk) {
+      Index count=std::min(chunk,30-k);
+      auto part=solver.solve(i.middleRows(k,count),q.middleRows(k,count),1.,&checkpoint);
+      EXPECT_TRUE((part.flags==valid).all());
+      EXPECT_TRUE(part.fr.isApprox(full.fr.middleRows(k,count),0));
+    }
+  }
+  auto distant=solver.solve(i.bottomRows(1),q.bottomRows(1));
+  EXPECT_EQ(distant.flags(0),outside_domain);
+  EXPECT_TRUE(distant.fr.array().isNaN().all());
+  // A finite invalid sample retains the prior state; a gap discards it.
+  auto changed=i; changed.row(10).setConstant(1e8);
+  auto rejected=solver.solve(changed,q);
+  EXPECT_NE(rejected.flags(10),valid); EXPECT_EQ(rejected.flags(11),valid);
+  changed=i; changed.row(28).setConstant(std::numeric_limits<double>::quiet_NaN());
+  auto gap=solver.solve(changed,q);
+  EXPECT_EQ(gap.flags(28),nonfinite_input); EXPECT_EQ(gap.flags(29),outside_domain);
+  std::vector<bool> reset(30,false);reset[29]=true;
+  EXPECT_EQ(solver.solve(i,q,1.,nullptr,reset).flags(29),outside_domain);
+  EXPECT_THROW(solver.solve(i,q,1.,nullptr,{true}),Error);
+  EXPECT_THROW(JointTimeStreamSolver(model,1e-8,1e9,true,0),Error);
+}
+
+TEST(JointSolver, SweepAnchorDoesNotResolveMultipleAdmissibleSolutions) {
+  auto model=pair_model();
+  // A deliberately broad prior retains the competing full-rank solution.
+  JointTimeStreamSolver solver(model,1e-8,1e9,true,10.);
+  Eigen::VectorXd y;Matrix jac;solver.response(Eigen::VectorXd::Zero(4),y,jac);
+  Matrix i=y.head(2).transpose(),q=y.tail(2).transpose();
+  auto result=solver.solve(i,q);
+  EXPECT_EQ(result.flags(0),ambiguous_solution);
+  EXPECT_TRUE(result.r.array().isNaN().all());
 }

@@ -46,6 +46,8 @@ joint_group_metadata(std::span<const JointTimeStreamResult> groups) {
     row["iq_covariance"] = matrix_node(c.model.iq_covariance);
     row["noise_source"] = c.noise_source;
     row["iq_order"] = "all I then all Q";
+    row["branch_selection"] = "sweep_continuity";
+    row["state_step_max"] = g.state_step_max;
     row["rank_rtol"] = c.rank_rtol;
     row["condition_max"] = c.condition_max;
     row["state_coordinates"] =

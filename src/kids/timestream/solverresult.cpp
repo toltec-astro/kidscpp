@@ -104,6 +104,11 @@ kids::TimeStreamSolverResult::save_to_nc(NcFileIO &io, bool header_only) const {
     if (meta.has("calibration_source")) fo.putAtt("calibration_source", meta.get_str("calibration_source"));
     if (meta.has("iq_normalization")) fo.putAtt("iq_normalization", netCDF::ncDouble, meta.get_typed<double>("iq_normalization"));
 
+    if (meta.has("joint_branch_selection"))
+        fo.putAtt("joint_branch_selection", meta.get_str("joint_branch_selection"));
+    if (meta.has("joint_state_step_max"))
+        fo.putAtt("joint_state_step_max", netCDF::ncDouble, meta.get_typed<double>("joint_state_step_max"));
+
     using Eigen::Index;
 
     // data geometry

@@ -200,12 +200,31 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
             }
         }
     }
-    result.joint = kr::solve_joint_timestream(data.is(), data.qs(), prepared, norm);
+    // A packet counter discontinuity starts a new sequence at the sweep anchor.
+    // Counter subtraction is unsigned so the hardware rollover stays contiguous.
+    std::vector<bool> reset(ntimes, false);
+    const auto &time = data.wcs.time_axis;
+    const auto &labels = time.col_labels.labels();
+    auto packet = std::find(labels.begin(), labels.end(), "packet_count");
+    if (packet != labels.end() && time.data.rows() == ntimes) {
+        const auto column = std::distance(labels.begin(), packet);
+        const auto step = data.meta.get_typed<int>("sample_slice_step", 1);
+        for (Eigen::Index k=1; k<ntimes; ++k)
+            reset[k] = static_cast<std::uint32_t>(time.data(k,column)) -
+                       static_cast<std::uint32_t>(time.data(k-1,column)) !=
+                       static_cast<std::uint32_t>(step);
+    }
+    const double state_step_max = options.has("joint_state_step_max")
+        ? number(options, "joint_state_step_max") : .25;
+    result.joint = kr::solve_joint_timestream(data.is(), data.qs(), prepared, norm,
+                                            nullptr, reset, state_step_max);
     result.data_out.meta = data.meta;
     result.data_out.meta.set("modelspec", prepared.model_params().model.name);
     result.data_out.meta.set("kind", std::string("SolvedTimeStream"));
     result.data_out.meta.set("calibration_source", cal.source);
     result.data_out.meta.set("iq_normalization", norm);
+    result.data_out.meta.set("joint_branch_selection", std::string("sweep_continuity"));
+    result.data_out.meta.set("joint_state_step_max", state_step_max);
     result.data_out.wcs = data.wcs;
     return result;
 }

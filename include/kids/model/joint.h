@@ -25,10 +25,15 @@ class JointTimeStreamSolver {
 public:
   explicit JointTimeStreamSolver(
       JointModel model, double rank_rtol = 1e-8,
-      double condition_max = std::numeric_limits<double>::infinity())
+      double condition_max = std::numeric_limits<double>::infinity(),
+      bool continuation = true, double state_step_max = .25)
       : model_(std::move(model)), rank_rtol_(rank_rtol),
-        condition_max_(condition_max) {
+        condition_max_(condition_max), continuation_(continuation),
+        state_step_max_(state_step_max) {
+    if (!std::isfinite(state_step_max_) || state_step_max_ <= 0)
+      throw Error(ErrorCode::model_params, "state_step_max must be positive finite");
     const auto m = model_.probes.size(), n = model_.fr.size();
+    if (m == 1 && n == 1) continuation_ = false;
     if (!model_.b.size()) model_.b = Eigen::VectorXd::Zero(n);
     if (model_.b.size() != n || !model_.b.allFinite() || (model_.b.array() < 0).any() ||
         (model_.nonlinear_branch != "unique" && model_.nonlinear_branch != "increasing" &&
@@ -113,9 +118,23 @@ public:
     response(Eigen::VectorXd::Zero(2 * model_.fr.size()), prediction, jac);
     return jac;
   }
-  JointSolveResult solve(Samples i, Samples q, double normalization=1.) const {
+  /// Compare full solutions at every sample. The allowed maximum component
+  /// displacement is in dr/r_ref, dfr/(2*r_ref*fr_ref). It is an explicit
+  /// small-evolution assumption, not evidence inferred from the fit.
+  /// Gaps/reset re-anchor to the sweep. Finite failures retain the last anchor.
+  /// Caller-owned checkpoints carry state across ordered chunks; the solver
+  /// itself has no mutable stream state. Null means a fresh sequence.
+  JointSolveResult solve(Samples i, Samples q, double normalization=1.,
+                         JointSolveCheckpoint *checkpoint=nullptr,
+                         const std::vector<bool> &reset={}) const {
     const auto n=model_.fr.size();
     const Eigen::VectorXd zero=Eigen::VectorXd::Zero(2*n);
+    if ((!reset.empty() && reset.size()!=static_cast<std::size_t>(i.rows())) ||
+        (checkpoint && checkpoint->state.size() &&
+         (checkpoint->state.size()!=2*n || !checkpoint->state.allFinite())))
+      throw Error(ErrorCode::shape, "invalid joint checkpoint or reset mask");
+    Eigen::VectorXd anchor = checkpoint && checkpoint->state.size()
+        ? checkpoint->state : zero;
     std::vector<Eigen::VectorXd> starts{zero};
     for (double scale:{.5,2.}) {
       Eigen::VectorXd state=zero;
@@ -149,33 +168,65 @@ public:
       return state;
     };
     for (Index sample=0;sample<i.rows();++sample) {
-      std::size_t chosen=0;
-      double best=std::numeric_limits<double>::infinity();
-      for (std::size_t k=0;k<candidates.size();++k) {
-        const auto &c=candidates[k]; const double score=std::pow(c.residual_norm(sample),2);
-        if (!(c.flags(sample)&failure_mask) && score<best-1e-6) {chosen=k;best=score;}
+      if (!reset.empty() && reset[sample]) anchor=zero;
+      if (!i.row(sample).allFinite() || !q.row(sample).allFinite()) {
+        anchor=zero;
+        continue;
       }
-      if (!std::isfinite(best)) continue;
-      const auto &accepted=candidates[chosen];
-      out.r.row(sample)=accepted.r.row(sample); out.fr.row(sample)=accepted.fr.row(sample);
-      out.flags(sample)=accepted.flags(sample); out.residual_norm(sample)=accepted.residual_norm(sample);
-      out.rank(sample)=accepted.rank(sample); out.condition(sample)=accepted.condition(sample);
-      const auto state=state_of(accepted,sample);
+      // Local continuation is an additional converged solution, not a
+      // substitute for comparing the independent starts at this sample.
+      auto local=solve_local(i.middleRows(sample,1),q.middleRows(sample,1),normalization,anchor);
+      auto row_of=[&](std::size_t k) { return k==candidates.size() ? Index{0}:sample; };
+      auto candidate=[&](std::size_t k)->const JointSolveResult & {
+        return k==candidates.size() ? local:candidates[k];
+      };
+      auto admissible=[&](std::size_t k) {
+        const auto &c=candidate(k); auto row=row_of(k);
+        return !(c.flags(row)&failure_mask) && (!continuation_ ||
+            (state_of(c,row)-anchor).cwiseAbs().maxCoeff()<=state_step_max_);
+      };
+      std::size_t chosen=candidates.size();
+      double best=std::numeric_limits<double>::infinity();
+      bool numerical=false;
+      // Prefer the local solution within numerical residual tolerance.
+      for (std::size_t offset=0;offset<=candidates.size();++offset) {
+        const auto k=offset ? offset-1:candidates.size();
+        const auto &c=candidate(k); auto row=row_of(k);
+        numerical |= !(c.flags(row)&failure_mask);
+        const double score=std::pow(c.residual_norm(row),2);
+        if (admissible(k) && score<best-1e-6) {chosen=k;best=score;}
+      }
+      if (!std::isfinite(best)) {
+        if (numerical) out.flags(sample)=outside_domain;
+        out.r.row(sample).setConstant(std::numeric_limits<double>::quiet_NaN());
+        out.fr.row(sample).setConstant(std::numeric_limits<double>::quiet_NaN());
+        continue;
+      }
+      const auto &accepted=candidate(chosen); const auto row=row_of(chosen);
+      out.r.row(sample)=accepted.r.row(row); out.fr.row(sample)=accepted.fr.row(row);
+      out.flags(sample)=accepted.flags(row); out.residual_norm(sample)=accepted.residual_norm(row);
+      out.rank(sample)=accepted.rank(row); out.condition(sample)=accepted.condition(row);
+      const auto state=state_of(accepted,row);
       Eigen::VectorXd predicted; Matrix jac; response(state,predicted,jac);
-      for (const auto &c:candidates) {
-        if (c.flags(sample)&failure_mask || std::abs(std::pow(c.residual_norm(sample),2)-best)>9.) continue;
-        if ((whitening_*jac*(state_of(c,sample)-state)).norm()>5.) {
+      for (std::size_t k=0;k<=candidates.size();++k) {
+        const auto &c=candidate(k); const auto other=row_of(k);
+        if (!admissible(k) || std::abs(std::pow(c.residual_norm(other),2)-best)>9.) continue;
+        if ((whitening_*jac*(state_of(c,other)-state)).norm()>5.) {
           out.flags(sample)|=ambiguous_solution;
           out.r.row(sample).setConstant(std::numeric_limits<double>::quiet_NaN());
           out.fr.row(sample).setConstant(std::numeric_limits<double>::quiet_NaN());
           break;
         }
       }
+      if (continuation_ && !(out.flags(sample)&failure_mask)) anchor=state;
     }
+    if (checkpoint && continuation_) checkpoint->state=anchor;
     return out;
   }
 
 private:
+  bool continuation_;
+  double state_step_max_;
   JointSolveResult solve_local(Samples i, Samples q, double normalization,
                               const Eigen::VectorXd &initial) const {
     const auto m = model_.probes.size(), n = model_.fr.size(), nt = i.rows();
