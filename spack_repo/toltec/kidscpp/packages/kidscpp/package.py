@@ -38,17 +38,17 @@ class Kidscpp(CMakePackage):
 
     depends_on("cmake@3.25:", type="build")
     depends_on("cxx", type="build")
-    depends_on("tula-cmake@3.2.0", type="build")
-    depends_on("eigen@3.4:", type=("build", "link"))
+    depends_on("tula-cmake@3.2:3", type="build")
+    depends_on("eigen@3.4:3", type=("build", "link"))
     depends_on("netcdf-c", type=("build", "link"))
     depends_on("cli11@2.4:", when="+cli", type="build")
     depends_on(
-        "tula@3.1.0+ecsv+netcdf+enum+grppi+fitting+openmp",
+        "tula@3.1:3+ecsv+netcdf+enum+grppi+fitting+openmp",
         when="+openmp",
         type=("build", "link"),
     )
     depends_on(
-        "tula@3.1.0+ecsv+netcdf+enum+grppi+fitting~openmp",
+        "tula@3.1:3+ecsv+netcdf+enum+grppi+fitting~openmp",
         when="~openmp",
         type=("build", "link"),
     )
