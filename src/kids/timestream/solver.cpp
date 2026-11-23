@@ -222,9 +222,14 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
     // an explicit component-to-detector binding. Preserve all calibration and
     // flags while avoiding calculations that the caller will discard.
     const bool joint_output = !options.has("joint_output") || options.get_typed<bool>("joint_output");
+    const auto requested_groups = options.has("joint_groups")
+        ? YAML::Load(options.get_typed<std::string>("joint_groups")).as<std::vector<std::string>>()
+        : std::vector<std::string>{};
+    if (joint_output && options.has("joint_groups") && requested_groups.empty())
+        throw kr::Error(kr::ErrorCode::selection, "Use joint_output=false for no joint groups");
     if (joint_output)
         result.joint = kr::solve_joint_timestream(data.is(), data.qs(), prepared, norm,
-                                                nullptr, reset, state_step_max);
+                                                nullptr, reset, state_step_max, requested_groups);
     result.data_out.meta = data.meta;
     result.data_out.meta.set("modelspec", prepared.model_params().model.name);
     result.data_out.meta.set("kind", std::string("SolvedTimeStream"));

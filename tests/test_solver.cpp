@@ -174,6 +174,29 @@ TEST(TimestreamSolver, OmittingJointOutputsPreservesRealChannelResultsAndCalibra
         const auto all = solver(raw);
         const auto channels = solver(raw, {{"joint_output",false}});
         ASSERT_FALSE(all.joint.empty());
+        auto full=std::find_if(all.joint.begin(),all.joint.end(),[](auto &g){return g.calibration.resonator_ids.size()>1;});
+        ASSERT_NE(full,all.joint.end());
+        auto gid=full->calibration.group_id;
+        YAML::Node requested(YAML::NodeType::Sequence); requested.push_back(gid);
+        auto selected=solver(raw,{{"joint_groups",YAML::Dump(requested)}});
+        ASSERT_EQ(selected.joint.size(),1);
+        EXPECT_EQ(selected.joint.front().calibration.group_id,gid);
+        EXPECT_TRUE((selected.joint.front().flags==full->flags).all());
+        auto compare=[](const auto &left,const auto &right) {
+            ASSERT_EQ(left.rows(),right.rows()); ASSERT_EQ(left.cols(),right.cols());
+            for(Eigen::Index r=0;r<left.rows();++r) for(Eigen::Index c=0;c<left.cols();++c)
+                EXPECT_TRUE(left(r,c)==right(r,c) || (std::isnan(left(r,c))&&std::isnan(right(r,c))));
+        };
+        compare(selected.joint.front().r,full->r);
+        compare(selected.joint.front().fr,full->fr);
+        compare(selected.joint.front().x,full->x);
+        EXPECT_THROW(solver(raw,{{"joint_groups",std::string("[]")}}),kids::reduce::Error);
+        requested.push_back(gid);
+        EXPECT_THROW(solver(raw,{{"joint_groups",YAML::Dump(requested)}}),kids::reduce::Error);
+        EXPECT_EQ(selected.calibration.joint_models.size(),all.calibration.joint_models.size());
+        EXPECT_EQ(selected.flags,all.flags);
+        EXPECT_THROW(solver(raw,{{"joint_groups",std::string("[missing-group]")}}),kids::reduce::Error);
+
         EXPECT_TRUE(channels.joint.empty());
         EXPECT_EQ(all.calibration.joint_models.size(), channels.calibration.joint_models.size());
         EXPECT_EQ(all.calibration.fit_flags, channels.calibration.fit_flags);

@@ -135,7 +135,8 @@ struct JointTimeStreamResult {
 [[nodiscard]] std::vector<JointTimeStreamResult> solve_joint_timestream(
     Samples i, Samples q, const TimeStreamSolver &, double normalization = 1.,
     std::map<std::string, JointSolveCheckpoint> *checkpoints = nullptr,
-    const std::vector<bool> &reset = {}, double state_step_max = .25);
+    const std::vector<bool> &reset = {}, double state_step_max = .25,
+    std::span<const std::string> requested_groups = {});
 
 /// Owned (sample, channel) frequency-shift/loss outputs and SampleFlag bits.
 struct TimeStreamSolverResult {

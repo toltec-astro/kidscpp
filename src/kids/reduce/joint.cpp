@@ -7,12 +7,20 @@ std::vector<JointTimeStreamResult>
 solve_joint_timestream(Samples i, Samples q, const TimeStreamSolver &prepared,
                        double normalization,
                        std::map<std::string, JointSolveCheckpoint> *checkpoints,
-                       const std::vector<bool> &reset, double state_step_max) {
+                       const std::vector<bool> &reset, double state_step_max,
+                       std::span<const std::string> requested_groups) {
   const auto &table = prepared.model_params();
   if (i.cols() != prepared.channels() || q.rows() != i.rows() ||
       q.cols() != i.cols())
     throw Error(ErrorCode::shape,
                 "joint input axes differ from prepared channels");
+  std::set<std::string> requested(requested_groups.begin(), requested_groups.end());
+  if (requested.size()!=requested_groups.size())
+    throw Error(ErrorCode::selection, "Duplicate requested joint group");
+  for (const auto &id: requested)
+    if (std::none_of(table.joint_models.begin(), table.joint_models.end(),
+                    [&](const auto &g) { return g.group_id==id; }))
+      throw Error(ErrorCode::selection, "Requested joint group absent from calibration");
   std::vector<JointTimeStreamResult> result;
   std::set<std::string> group_ids;
   std::set<Index> assigned;
@@ -48,6 +56,7 @@ solve_joint_timestream(Samples i, Samples q, const TimeStreamSolver &prepared,
       positions.push_back(position);
       original.push_back(k);
     }
+    if (!requested.empty() && !requested.contains(source.group_id)) continue;
     if (positions.empty())
       continue;
     JointTimeStreamResult out;
