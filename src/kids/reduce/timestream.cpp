@@ -212,7 +212,7 @@ void SolveWorkspace::resize(Eigen::Index samples, Eigen::Index channels) {
 
 void solve_into(Samples i, Samples q, const TimeStreamSolver &cal,
                 double normalization, Output x, Output r,
-                Eigen::Ref<Mask> flags, SolveWorkspace &w) {
+                Eigen::Ref<Mask> flags, SolveWorkspace &w, SampleAcceptance acceptance) {
   if (i.rows() != q.rows() || i.cols() != q.cols() ||
       i.cols() != cal.channels() || x.rows() != i.rows() ||
       x.cols() != i.cols() || r.rows() != i.rows() || r.cols() != i.cols() ||
@@ -319,7 +319,7 @@ void solve_into(Samples i, Samples q, const TimeStreamSolver &cal,
           flag |= outside_domain;
       }
       flags(s, ch) = flag;
-      if (flag) {
+      if (flag & sample_exclusion_mask(acceptance)) {
         x(s, ch) = nan;
         r(s, ch) = nan;
       }

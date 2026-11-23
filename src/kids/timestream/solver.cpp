@@ -117,6 +117,8 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
         norm <= 0) {
         throw kr::Error(kr::ErrorCode::input, "invalid I/Q shape or normalization");
     }
+    const auto acceptance=kr::parse_sample_acceptance(options.has("sample_acceptance")
+        ? options.get_str("sample_acceptance") : "physical");
     auto ex = tula::grppi_utils::dyn_ex(options.has("exmode") ? options.get_str("exmode") : "seq");
     TimeStreamSolverResult result(data);
     result.calibration = prepared.model_params();
@@ -145,7 +147,7 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
             kr::solve_into(data.is().middleRows(start, count), data.qs().middleRows(start, count),
                            prepared, norm, result.data_out.xs.data.middleRows(start, count),
                            result.data_out.rs.data.middleRows(start, count),
-                           result.flags.middleRows(start, count), w);
+                           result.flags.middleRows(start, count), w, acceptance);
             if (result.extra_output) {
                 result.its.middleRows(start, count) = w.u;
                 result.qts.middleRows(start, count) = w.v;
@@ -229,6 +231,7 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
     result.data_out.meta.set("calibration_source", cal.source);
     result.data_out.meta.set("iq_normalization", norm);
     result.data_out.meta.set("joint_output", joint_output);
+    result.data_out.meta.set("sample_acceptance", std::string(acceptance==kr::SampleAcceptance::physical ? "physical" : "numerical"));
     result.data_out.meta.set("joint_branch_selection", std::string("sweep_continuity"));
     result.data_out.meta.set("joint_state_step_max", state_step_max);
     result.data_out.wcs = data.wcs;

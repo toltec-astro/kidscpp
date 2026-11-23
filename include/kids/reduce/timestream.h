@@ -14,6 +14,7 @@
 #include <kids/data/views.h>
 #include <kids/model/schema.h>
 #include <optional>
+#include <stdexcept>
 #include <map>
 #include <string>
 
@@ -89,6 +90,20 @@ enum SampleFlag : std::uint16_t {
   unstable_response = 2048 ///< Fixed-b stationary derivative is nonpositive.
 };
 
+/// Physical acceptance rejects finite domain/stability violations. Numerical
+/// acceptance retains those values and diagnostics; hard failures always reject.
+enum class SampleAcceptance { physical, numerical };
+inline std::uint16_t sample_exclusion_mask(SampleAcceptance acceptance) {
+    const auto warnings=condition_high | (acceptance==SampleAcceptance::numerical
+        ? outside_domain | unstable_response : 0);
+    return static_cast<std::uint16_t>(~warnings);
+}
+inline SampleAcceptance parse_sample_acceptance(const std::string &name) {
+    if(name=="physical") return SampleAcceptance::physical;
+    if(name=="numerical") return SampleAcceptance::numerical;
+    throw std::invalid_argument("sample_acceptance must be physical or numerical");
+}
+
 /// Reusable scratch matrices; use a separate workspace for each concurrent call.
 struct SolveWorkspace {
   Matrix di, dq, u, v, denominator;
@@ -134,7 +149,8 @@ struct TimeStreamSolverResult {
 /// Invalid responses produce NaN in both outputs and explicit flag bits.
 void solve_into(Samples i, Samples q, const TimeStreamSolver &model_params,
                 double normalization, Output x, Output r,
-                Eigen::Ref<Mask> flags, SolveWorkspace &workspace);
+                Eigen::Ref<Mask> flags, SolveWorkspace &workspace,
+                SampleAcceptance acceptance = SampleAcceptance::physical);
 /// Allocating convenience wrapper around solve_into(), in prepared channel order.
 [[nodiscard]] TimeStreamSolverResult
 solve_timestream(Samples i, Samples q, const TimeStreamSolver &model_params,
