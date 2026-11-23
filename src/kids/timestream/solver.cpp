@@ -216,13 +216,19 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
     }
     const double state_step_max = options.has("joint_state_step_max")
         ? number(options, "joint_state_step_max") : .25;
-    result.joint = kr::solve_joint_timestream(data.is(), data.qs(), prepared, norm,
-                                            nullptr, reset, state_step_max);
+    // A channel-indexed consumer cannot use joint component outputs without
+    // an explicit component-to-detector binding. Preserve all calibration and
+    // flags while avoiding calculations that the caller will discard.
+    const bool joint_output = !options.has("joint_output") || options.get_typed<bool>("joint_output");
+    if (joint_output)
+        result.joint = kr::solve_joint_timestream(data.is(), data.qs(), prepared, norm,
+                                                nullptr, reset, state_step_max);
     result.data_out.meta = data.meta;
     result.data_out.meta.set("modelspec", prepared.model_params().model.name);
     result.data_out.meta.set("kind", std::string("SolvedTimeStream"));
     result.data_out.meta.set("calibration_source", cal.source);
     result.data_out.meta.set("iq_normalization", norm);
+    result.data_out.meta.set("joint_output", joint_output);
     result.data_out.meta.set("joint_branch_selection", std::string("sweep_continuity"));
     result.data_out.meta.set("joint_state_step_max", state_step_max);
     result.data_out.wcs = data.wcs;

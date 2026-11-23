@@ -17,6 +17,9 @@ struct TimeStreamSolver {
     TimeStreamSolver(const Config &config_);
 
     /// @brief solve timestream
+    /// joint_output defaults to true. A consumer of channel-indexed outputs
+    /// alone may disable joint component calculation; fit_joint_required rows
+    /// remain invalid for independent solving and all calibration is retained.
     TimeStreamSolverResult operator()(const RawTimeStreamData &,
                                       const Config &config = {}) const;
 
