@@ -37,16 +37,26 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
     std::vector<kr::Index> channels(ntones);
     std::iota(channels.begin(), channels.end(), 0);
     kr::ModelParamsTable cal;
-    if (options.has("fitreportfile")) {
+    if (options.has("fitreportfile") && options.has("model_params_nc"))
+        throw kr::Error(kr::ErrorCode::input, "choose ECSV or native acquisition model parameters");
+    if (options.has("model_params_nc")) {
+        const auto source = options.get_typed<std::string>("model_params_nc");
+        const auto stubs = options.has("stubs")
+            ? io::resolve_stubs(YAML::Load(options.get_typed<std::string>("stubs")), source)
+            : std::vector<io::AcquisitionStub>{};
+        cal = io::read_model_params_header(source, 0, stubs);
+    } else if (options.has("fitreportfile")) {
         std::string order =
             options.has("calibration_order") ? options.get_str("calibration_order") : "channel_id";
         if (order != "channel_id" && order != "input") {
             throw kr::Error(kr::ErrorCode::selection,
                             "calibration_order must be channel_id or input");
         }
-        cal = io::read_model_params_ecsv(options.get_str("fitreportfile"),
+        cal = io::read_model_params_ecsv(options.get_typed<std::string>("fitreportfile"),
                                         order == "input" ? std::span<const kr::Index>{channels}
                                                          : std::span<const kr::Index>{});
+    } else if (data.meta.has("model_params_nc")) {
+        cal = io::read_model_params_header(data.meta.get_typed<std::string>("model_params_nc"),0);
     } else {
         cal.channels = channels;
         cal.source = "input-header";
@@ -107,6 +117,8 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
         norm <= 0) {
         throw kr::Error(kr::ErrorCode::input, "invalid I/Q shape or normalization");
     }
+    const auto acceptance=kr::parse_sample_acceptance(options.has("sample_acceptance")
+        ? options.get_str("sample_acceptance") : "physical");
     auto ex = tula::grppi_utils::dyn_ex(options.has("exmode") ? options.get_str("exmode") : "seq");
     TimeStreamSolverResult result(data);
     result.calibration = prepared.model_params();
@@ -135,7 +147,7 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
             kr::solve_into(data.is().middleRows(start, count), data.qs().middleRows(start, count),
                            prepared, norm, result.data_out.xs.data.middleRows(start, count),
                            result.data_out.rs.data.middleRows(start, count),
-                           result.flags.middleRows(start, count), w);
+                           result.flags.middleRows(start, count), w, acceptance);
             if (result.extra_output) {
                 result.its.middleRows(start, count) = w.u;
                 result.qts.middleRows(start, count) = w.v;
@@ -190,11 +202,43 @@ TimeStreamSolverResult TimeStreamSolver::operator()(const RawTimeStreamData &dat
             }
         }
     }
+    // A packet counter discontinuity starts a new sequence at the sweep anchor.
+    // Counter subtraction is unsigned so the hardware rollover stays contiguous.
+    std::vector<bool> reset(ntimes, false);
+    const auto &time = data.wcs.time_axis;
+    const auto &labels = time.col_labels.labels();
+    auto packet = std::find(labels.begin(), labels.end(), "packet_count");
+    if (packet != labels.end() && time.data.rows() == ntimes) {
+        const auto column = std::distance(labels.begin(), packet);
+        const auto step = data.meta.get_typed<int>("sample_slice_step", 1);
+        for (Eigen::Index k=1; k<ntimes; ++k)
+            reset[k] = static_cast<std::uint32_t>(time.data(k,column)) -
+                       static_cast<std::uint32_t>(time.data(k-1,column)) !=
+                       static_cast<std::uint32_t>(step);
+    }
+    const double state_step_max = options.has("joint_state_step_max")
+        ? number(options, "joint_state_step_max") : .25;
+    // A channel-indexed consumer cannot use joint component outputs without
+    // an explicit component-to-detector binding. Preserve all calibration and
+    // flags while avoiding calculations that the caller will discard.
+    const bool joint_output = !options.has("joint_output") || options.get_typed<bool>("joint_output");
+    const auto requested_groups = options.has("joint_groups")
+        ? YAML::Load(options.get_typed<std::string>("joint_groups")).as<std::vector<std::string>>()
+        : std::vector<std::string>{};
+    if (joint_output && options.has("joint_groups") && requested_groups.empty())
+        throw kr::Error(kr::ErrorCode::selection, "Use joint_output=false for no joint groups");
+    if (joint_output)
+        result.joint = kr::solve_joint_timestream(data.is(), data.qs(), prepared, norm,
+                                                nullptr, reset, state_step_max, requested_groups);
     result.data_out.meta = data.meta;
     result.data_out.meta.set("modelspec", prepared.model_params().model.name);
     result.data_out.meta.set("kind", std::string("SolvedTimeStream"));
     result.data_out.meta.set("calibration_source", cal.source);
     result.data_out.meta.set("iq_normalization", norm);
+    result.data_out.meta.set("joint_output", joint_output);
+    result.data_out.meta.set("sample_acceptance", std::string(acceptance==kr::SampleAcceptance::physical ? "physical" : "numerical"));
+    result.data_out.meta.set("joint_branch_selection", std::string("sweep_continuity"));
+    result.data_out.meta.set("joint_state_step_max", state_step_max);
     result.data_out.wcs = data.wcs;
     return result;
 }

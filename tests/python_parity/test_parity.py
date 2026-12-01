@@ -1,7 +1,7 @@
 """Independent Python/C++ comparisons; no substitute Python algorithms here.
 
 The tests deliberately import the installed Tolteca implementation. Full rolling
-status, fitting and calibrated I/Q inversion are not yet
+status, fitting and calibrated I/Q solving are not yet
 available as matching Python contract operations; native fixtures cover those.
 """
 from pathlib import Path
@@ -86,8 +86,8 @@ def test_independent_dwell_reduction(nonfinite):
 def test_reference_axes_and_sweep(tune_path, block):
     channels = [5, 0]  # Caller order must survive all projections.
     with ToltecAcquisition(tune_path) as reader, open_toltec_kids(tune_path) as pyfile:
-        snapshot = NativeBlockIdentify()(reader)
-        index = snapshot
+        native_blocks = NativeBlockIdentify()(reader)
+        index = native_blocks.index
         blocks = pyfile.toltec_kids.block_index
         for cpp, py in ((index.block_table, blocks.index),
                         (index.probe_axis, blocks.probe),
@@ -97,7 +97,7 @@ def test_reference_axes_and_sweep(tune_path, block):
         assert len(index.block_table) == 2
         assert len(index.chan_axis) == 1266
         assert len(index.probe_axis) == 354
-        samples = reader.read_block(index, block, channels)
+        samples = native_blocks[block].read(channels)
         cpp = kr.SweepReduce()(samples)
         borrowed = kr.BlockView(index, samples.i, samples.q, channels, blocks=[block])
         cpp_view = kr.SweepReduce()(borrowed)
@@ -123,10 +123,10 @@ def test_native_fit_matches_cli_and_ecsv(tune_path, kidscpp_cli, tmp_path):
     # This is C++ binding/CLI integration, not an independent Python fit claim.
     channels = [5, 0]
     with ToltecAcquisition(tune_path) as reader:
-        snapshot = NativeBlockIdentify()(reader)
-        index = snapshot
+        native_blocks = NativeBlockIdentify()(reader)
+        index = native_blocks.index
         info = reader.info
-        data = reader.read_block(index, 1, channels)
+        data = native_blocks[1].read(channels)
         sweep = kr.SweepReduce()(data)
     fitted = SweepFitter()(sweep)
     threaded = fit(sweep, execution=Execution("thr", 2))
@@ -155,20 +155,20 @@ def test_native_fit_matches_cli_and_ecsv(tune_path, kidscpp_cli, tmp_path):
 
 
 def test_native_header_solve_matches_cli(stream_path, kidscpp_cli, tmp_path):
-    # Independent Python model inversion is a separate parity milestone.
+    # Independent Python model solving is a separate parity milestone.
     channels = [5, 0]
     with ToltecAcquisition(stream_path) as reader:
-        snapshot = NativeBlockIdentify()(reader)
-        model_params = reader.model_params_table()
+        native_blocks = NativeBlockIdentify()(reader)
+        model_params = native_blocks[0].model_params()
         prepared = kr.TimeStreamSolver(model_params, channels)
-        samples = reader.read_block(snapshot, 0, channels, kr.SampleRange(0, 256))
+        samples = native_blocks[0].read(channels, kr.SampleRange(0, 256))
         # This legacy file omits model_params accumlen. Declare the same explicit
         # test divisor for both consumers; do not infer it from data accumlen.
         assert model_params.accumlen is None
         normalization = kr.iq_normalization(reader.info.accumlen, 524288.)
         result = TimestreamReduce(TimestreamReduceConfig(normalization))(samples, prepared)
         products = DataProdOutput(DataProdOutputConfig(tmp_path / "bound-solved.nc"))
-        writer = products.timestream(reader.info, prepared, kr.SampleRange(0, 256), normalization, snapshot)
+        writer = products.timestream(reader.info, prepared, kr.SampleRange(0, 256), normalization, native_blocks.index)
         writer.append(0, result, samples.time)
         writer.finish()
     with Dataset(tmp_path / "bound-solved.nc") as file:
@@ -183,3 +183,59 @@ def test_native_header_solve_matches_cli(stream_path, kidscpp_cli, tmp_path):
         match(result.x, file["x"][:])
         match(result.r, file["r"][:])
         np.testing.assert_array_equal(result.flags, file["flags"][:])
+
+
+def test_bound_blocks_keep_source_alive_and_select_safely(tune_path):
+    def identify():
+        acquisition = ToltecAcquisition(tune_path)
+        return NativeBlockIdentify()(acquisition)
+
+    blocks = identify()
+    gc.collect()
+    assert len(blocks) == 2
+    assert [block.id for block in blocks] == [0, 1]
+    assert blocks.last.id == blocks[-1].id == 1
+    assert blocks.last_complete.id == 0
+    assert blocks.ongoing.id == 1
+    with pytest.raises(IndexError):
+        blocks[-3]
+    with pytest.raises(IndexError):
+        blocks[2]
+    last = blocks.last
+    expected = blocks.read(block=-1, channels=[5, 0])
+    # Metadata exported to Python is detached from the immutable bound index.
+    index = blocks.index
+    assert index is not blocks.index
+    del blocks
+    gc.collect()
+    raw = last.read(channels=[5, 0])
+    np.testing.assert_array_equal(raw.i, expected.i)
+    np.testing.assert_array_equal(raw.q, expected.q)
+    assert raw.blocks == [1]
+    assert (raw.samples.begin, raw.samples.end) == (last.samples.begin, last.samples.end)
+    params = last.model_params()
+    assert params.block == last.id
+    assert last.bind_model_params(params).block == last.id
+    kr.SweepReduce()(raw)
+
+
+def test_bound_blocks_obey_explicit_close_and_refresh(tune_path):
+    with ToltecAcquisition(tune_path) as acquisition:
+        blocks = NativeBlockIdentify()(acquisition)
+        block = blocks.last
+        raw = block.read(channels=[0])
+        acquisition.refresh()
+        with pytest.raises(ValueError, match="refresh"):
+            block.read()
+        with pytest.raises(ValueError, match="refresh"):
+            block.model_params()
+        current = NativeBlockIdentify()(acquisition).last
+        assert acquisition.is_open
+    assert not acquisition.is_open
+    acquisition.close()
+    for read in (current.read, current.model_params, blocks.read):
+        with pytest.raises(ValueError, match="closed"):
+            read()
+    assert (current.samples.begin, current.samples.end) == (raw.samples.begin, raw.samples.end)
+    assert block.info.source == current.info.source
+    kr.SweepReduce()(raw)

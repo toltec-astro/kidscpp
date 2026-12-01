@@ -1,11 +1,24 @@
 #pragma once
+
+/** @file
+ * @brief Gainlintrend channel fitting, options and diagnostics.
+ * @ingroup kids_reduce
+ */
+/** @addtogroup kids_reduce
+ * @{
+ */
 #include <kids/model/gainlintrend.h>
+#include <kids/model/flags.h>
 #include <kids/reduce/sweep.h>
 #include <kids/reduce/timestream.h>
 
 namespace kids::reduce {
+/// Frequency weighting around the fit's window center.
 enum class FitWindow { none, boxcar, gaussian, lorentzian };
+/// Ceres residual loss applied in addition to frequency/uncertainty weights.
 enum class FitLoss { linear, huber, cauchy };
+/// Gainlintrend fitting behavior, retaining the established v1 numerical procedure.
+/// Uncertainty weighting is optional for fitting; SweepReduce always emits scatter.
 struct FitOptions {
   std::string model{S21WithGainLinTrend::name};
   FitWindow window{FitWindow::lorentzian};
@@ -16,22 +29,7 @@ struct FitOptions {
   bool use_uncertainty{
       false}; // std/sqrt(received count); otherwise unit weights
 };
-enum FitFlag : std::uint32_t {
-  fit_good = 0,
-  fit_first_pass_better = 1 << 0,
-  seed_large_offset = 1 << 1,
-  seed_not_converged = 1 << 2, // retains v1 D21NotConverged bit
-  seed_out_of_range = 1 << 3,
-  seed_qr_out_of_range = 1 << 4,
-  fit_large_offset = 1 << 5,
-  fit_not_converged = 1 << 6,
-  fit_out_of_range = 1 << 7,
-  fit_qr_out_of_range = 1 << 8,
-  fit_low_gain = 1 << 9,
-  fit_insufficient_data = 1 << 11,
-  fit_invalid_data = 1 << 12,
-  fit_unusable = 1 << 13
-};
+/// Per-channel seed, optimizer and residual diagnostics, including rejected pairs.
 struct FitDiagnostics {
   Index samples{}, rejected_samples{};
   int iterations{}, total_iterations{},
@@ -42,23 +40,29 @@ struct FitDiagnostics {
   double window_center{}, first_pass_cost{};
   std::uint32_t flags{};
 };
+/// One channel's fitted model, applied/refined frequencies and diagnostic flags.
 struct ChannelFit {
   ModelSchema model;
   std::vector<double> parameters; // ordered by model.parameters
   double f_in{}, f_out{};
   FitDiagnostics diagnostics;
 };
+/// One fitted block, with every selected input channel retained in original order.
 struct SweepFitResult {
-  Index block{};
-  ModelParamsTable model_params;
-  std::vector<FitDiagnostics> diagnostics;
+  Index block{}; ///< Source sweep block, distinct from a future inverse target block.
+  ModelParamsTable model_params; ///< Fitted parameter rows and source fit flags.
+  std::vector<FitDiagnostics> diagnostics; ///< One diagnostic record per model row.
 };
 
+/// Reject unsupported models and invalid weights, limits or optimizer settings.
 void validate_fit_options(const FitOptions &options);
-// One received frequency/I/Q pair per probe in any order. Private fitting
-// storage sorts the paired values and uncertainties; input arrays are unchanged.
-// Repeated frequencies stay separate in S21; D21 uses temporary per-frequency
-// mean I/Q. Rejected nonfinite pairs are counted. No nominal-grid reshape.
+/// One received frequency/I/Q pair per probe in any order. Private fitting
+/// storage sorts the paired values and uncertainties; input arrays are unchanged.
+/// Repeated frequencies stay separate in S21; D21 uses temporary per-frequency
+/// mean I/Q. Rejected nonfinite pairs are counted. No nominal-grid reshape.
+/// f_in and frequency are Hz. Optional sigma arrays must match the paired data
+/// when uncertainty weighting is enabled. Insufficient usable data returns a
+/// flagged ChannelFit; inconsistent input shapes raise Error.
 [[nodiscard]] ChannelFit fit_channel(std::span<const double> frequency,
                                      std::span<const double> i,
                                      std::span<const double> q, double f_in,
@@ -66,3 +70,5 @@ void validate_fit_options(const FitOptions &options);
                                      std::span<const double> sigma_i = {},
                                      std::span<const double> sigma_q = {});
 } // namespace kids::reduce
+
+/** @} */

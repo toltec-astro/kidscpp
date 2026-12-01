@@ -19,6 +19,10 @@ struct Reader {
       throw nb::value_error("ToltecAcquisition is closed");
     return *value;
   }
+  void close() {
+    if (value) value->close();
+    value.reset();
+  }
 };
 } // namespace
 
@@ -154,9 +158,48 @@ NB_MODULE(_native, m) {
   cAcquisitionOptions.def_ro("completion", &ki::AcquisitionOptions::completion);
   cAcquisitionOptions.def_ro("include_channel_axis",
                              &ki::AcquisitionOptions::include_channel_axis);
+  // Return metadata by value: Python callers cannot mutate the bound index.
+  nb::class_<ki::Block>(m, "Block")
+      .def_prop_ro("id", &ki::Block::id)
+      .def_prop_ro("samples", &ki::Block::samples)
+      .def_prop_ro("data_kind", &ki::Block::data_kind)
+      .def_prop_ro("status", [](const ki::Block &b) { return b.status(); })
+      .def_prop_ro("index", [](const ki::Block &b) { return b.index(); })
+      .def_prop_ro("info", [](const ki::Block &b) { return b.info(); })
+      .def("read", [](const ki::Block &b, const std::vector<kr::Index> &channels,
+                       std::optional<kr::SampleRange> samples) {
+        return b.read(channels, samples);
+      }, "channels"_a = std::vector<kr::Index>{}, "samples"_a = nb::none())
+      .def("model_params", &ki::Block::model_params, "header_slot"_a = nb::none())
+      .def("bind_model_params", &ki::Block::bind_model_params, "table"_a);
+  nb::class_<ki::Blocks>(m, "Blocks")
+      .def_prop_ro("index", [](const ki::Blocks &b) { return b.index(); })
+      .def_prop_ro("status", [](const ki::Blocks &b) { return b.status(); })
+      .def_prop_ro("info", [](const ki::Blocks &b) { return b.info(); })
+      .def_prop_ro("last", &ki::Blocks::last)
+      .def_prop_ro("last_complete", &ki::Blocks::last_complete)
+      .def_prop_ro("ongoing", &ki::Blocks::ongoing)
+      .def("__len__", &ki::Blocks::size)
+      .def("__getitem__", [](const ki::Blocks &b, kr::Index position) {
+        if (position < -b.size() || position >= b.size())
+          throw nb::index_error("block position is out of range");
+        return b.at(position);
+      })
+      .def("read", [](const ki::Blocks &b, kr::Index block,
+                       const std::vector<kr::Index> &channels,
+                       std::optional<kr::SampleRange> samples) {
+        return b.read(block, channels, samples);
+      }, "block"_a = -1, "channels"_a = std::vector<kr::Index>{}, "samples"_a = nb::none())
+      .def("read_blocks", [](const ki::Blocks &b, const std::vector<kr::Index> &blocks,
+                              const std::vector<kr::Index> &channels,
+                              std::optional<kr::SampleRange> samples) {
+        return b.read_blocks(blocks, channels, samples);
+      }, "blocks"_a = std::vector<kr::Index>{}, "channels"_a = std::vector<kr::Index>{},
+         "samples"_a = nb::none());
   nb::class_<Reader>(m, "ToltecAcquisition")
       .def(nb::init<const std::filesystem::path &>(), "path"_a)
-      .def("close", [](Reader &r) { r.value.reset(); })
+      .def("close", &Reader::close)
+      .def_prop_ro("is_open", [](const Reader &r) { return r.value && r.value->is_open(); })
       .def(
           "__enter__",
           [](Reader &r) -> Reader & {
@@ -167,7 +210,7 @@ NB_MODULE(_native, m) {
       .def(
           "__exit__",
           [](Reader &r, nb::handle, nb::handle, nb::handle) {
-            r.value.reset();
+            r.close();
           },
           "exc_type"_a.none(), "exc_value"_a.none(), "traceback"_a.none())
       .def_prop_ro("info", [](const Reader &r) { return r.get().info(); })
@@ -178,6 +221,9 @@ NB_MODULE(_native, m) {
             return r.get().identify_blocks(options);
           },
           "options"_a = ki::AcquisitionOptions{})
+      .def("identify_index", [](const Reader &r, const ki::AcquisitionOptions &options) {
+        return r.get().identify_index(options);
+      }, "options"_a = ki::AcquisitionOptions{})
       .def(
           "sample_index",
           [](const Reader &r, kr::IndexOptions options,
@@ -233,10 +279,14 @@ NB_MODULE(_native, m) {
            [](const Reader &r) { return r.get().packet_counts(); })
       .def(
           "model_params_table",
-          [](const Reader &r, std::optional<kr::Index> block) {
-            return r.get().model_params_table(block);
+          [](const Reader &r, const kr::BlockIndex &index, kr::Index block,
+             std::optional<kr::Index> header_slot) {
+            return r.get().model_params_table(index, block, header_slot);
           },
-          "block"_a = nb::none());
+          "index"_a, "block"_a, "header_slot"_a = nb::none())
+      .def("read_model_params_header", [](const Reader &r, kr::Index slot) {
+        return r.get().read_model_params_header(slot);
+      }, "slot"_a);
   m.attr("BlockIdentifyConfig") = m.attr("AcquisitionOptions");
   nb::class_<kr::BlockIdentify>(m, "BlockIdentify")
       .def(nb::init<kr::BlockIdentifyConfig>(),

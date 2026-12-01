@@ -17,6 +17,9 @@ struct TimeStreamSolver {
     TimeStreamSolver(const Config &config_);
 
     /// @brief solve timestream
+    /// joint_output defaults to true. A consumer of channel-indexed outputs
+    /// alone may disable joint component calculation; fit_joint_required rows
+    /// remain invalid for independent solving and all calibration is retained.
     TimeStreamSolverResult operator()(const RawTimeStreamData &,
                                       const Config &config = {}) const;
 
@@ -31,6 +34,7 @@ struct TimeStreamSolverResult {
     // Own serialization context without copying or borrowing the I/Q matrices.
     KidsDataBase<KidsDataKind::RawTimeStream> data;
     reduce::Mask flags;
+    std::vector<reduce::JointTimeStreamResult> joint;
     reduce::ModelParamsTable calibration;
     Eigen::Array<std::uint8_t, Eigen::Dynamic, 1> calibration_flags;
     TimeStreamSolver::SolvedTimeStreamData data_out{};

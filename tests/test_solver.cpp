@@ -1,4 +1,8 @@
 #include <gtest/gtest.h>
+#include <kids/toltec/timestream.h>
+#include <kids/model/flags.h>
+#include <yaml-cpp/yaml.h>
+#include <cstdlib>
 #include <kids/timestream/solver.h>
 #include <kids/data/types.h>
 
@@ -64,7 +68,9 @@ TEST(TimestreamSolver, ConvertsIqToDetuningAndDissipation) {
     const kids::TimeStreamSolver solver{
         {{"exmode", "seq"}, {"extra_output", false}, {"normalization", 1.0}}};
 
-    const auto result = solver(data);
+    auto result = solver(data);
+    result.flags(1,0) = kids::reduce::outside_domain;
+    result.flags(2,0) = kids::reduce::unstable_response;
 
     ASSERT_EQ(result.data_out.xs.data.rows(), 4);
     ASSERT_EQ(result.data_out.xs.data.cols(), 1);
@@ -91,9 +97,9 @@ TEST(TimestreamSolver, ConvertsIqToDetuningAndDissipation) {
     output.getVar("kind").getVar(kind.data());
     EXPECT_EQ(std::string(kind.data()), "SolvedTimeStream");
     EXPECT_EQ(kind.back(), '\0');
-    std::array<unsigned char, 4> flags{};
+    std::array<unsigned short, 4> flags{};
     output.getVar("Data.Kids.flags").getVar(flags.data());
-    EXPECT_EQ(flags, (std::array<unsigned char, 4>{0, 0, 0, 0}));
+    EXPECT_EQ(flags, (std::array<unsigned short, 4>{0, 256, 2048, 0}));
     double fit_flag = 0;
     output.getVar("Header.Kids.fit_flag").getVar(&fit_flag);
     EXPECT_EQ(fit_flag, 256);
@@ -152,4 +158,58 @@ TEST(TimestreamSolver, NeverInterpretsAnUnknownHeaderSchemaAsGainLinTrend) {
     data.meta.set("model_schema", std::string("{name: FutureModel, version: 1, parameters: [{name: Qr, unit: ''}]}"));
     kids::TimeStreamSolver solver({});
     EXPECT_THROW((void)solver(data), kids::reduce::Error);
+}
+
+TEST(TimestreamSolver, OmittingJointOutputsPreservesRealChannelResultsAndCalibration) {
+    const auto *path = std::getenv("KIDS_OUTPUT_SCOPE_MANIFEST");
+    if (!path) GTEST_SKIP() << "Set KIDS_OUTPUT_SCOPE_MANIFEST to the all-network comparison input config";
+    const auto config = YAML::LoadFile(path);
+    for (const auto &item : config["inputs"][0]["data_items"]) {
+        if (!item["stubs"]) continue;
+        const auto source = item["filepath"].as<std::string>();
+        SCOPED_TRACE(source);
+        auto raw = kids::toltec::read_raw_timestream_slice(source, {0, 8, 1});
+        kids::TimeStreamSolver solver({{"model_params_nc",source},
+                                      {"stubs",YAML::Dump(item["stubs"])}});
+        const auto all = solver(raw);
+        const auto channels = solver(raw, {{"joint_output",false}});
+        ASSERT_FALSE(all.joint.empty());
+        auto full=std::find_if(all.joint.begin(),all.joint.end(),[](auto &g){return g.calibration.resonator_ids.size()>1;});
+        ASSERT_NE(full,all.joint.end());
+        auto gid=full->calibration.group_id;
+        YAML::Node requested(YAML::NodeType::Sequence); requested.push_back(gid);
+        auto selected=solver(raw,{{"joint_groups",YAML::Dump(requested)}});
+        ASSERT_EQ(selected.joint.size(),1);
+        EXPECT_EQ(selected.joint.front().calibration.group_id,gid);
+        EXPECT_TRUE((selected.joint.front().flags==full->flags).all());
+        auto compare=[](const auto &left,const auto &right) {
+            ASSERT_EQ(left.rows(),right.rows()); ASSERT_EQ(left.cols(),right.cols());
+            for(Eigen::Index r=0;r<left.rows();++r) for(Eigen::Index c=0;c<left.cols();++c)
+                EXPECT_TRUE(left(r,c)==right(r,c) || (std::isnan(left(r,c))&&std::isnan(right(r,c))));
+        };
+        compare(selected.joint.front().r,full->r);
+        compare(selected.joint.front().fr,full->fr);
+        compare(selected.joint.front().x,full->x);
+        EXPECT_THROW(solver(raw,{{"joint_groups",std::string("[]")}}),kids::reduce::Error);
+        requested.push_back(gid);
+        EXPECT_THROW(solver(raw,{{"joint_groups",YAML::Dump(requested)}}),kids::reduce::Error);
+        EXPECT_EQ(selected.calibration.joint_models.size(),all.calibration.joint_models.size());
+        EXPECT_EQ(selected.flags,all.flags);
+        EXPECT_THROW(solver(raw,{{"joint_groups",std::string("[missing-group]")}}),kids::reduce::Error);
+
+        EXPECT_TRUE(channels.joint.empty());
+        EXPECT_EQ(all.calibration.joint_models.size(), channels.calibration.joint_models.size());
+        EXPECT_EQ(all.calibration.fit_flags, channels.calibration.fit_flags);
+        EXPECT_EQ(all.calibration.channels, channels.calibration.channels);
+        EXPECT_TRUE((all.calibration_flags == channels.calibration_flags).all());
+        EXPECT_EQ(all.flags, channels.flags);
+        for (Eigen::Index j=0;j<all.flags.cols();++j)
+            for (Eigen::Index i=0;i<all.flags.rows();++i) {
+                auto eq=[](double a,double b) {return a==b || (std::isnan(a)&&std::isnan(b));};
+                EXPECT_TRUE(eq(all.data_out.rs.data(i,j),channels.data_out.rs.data(i,j)));
+                EXPECT_TRUE(eq(all.data_out.xs.data(i,j),channels.data_out.xs.data(i,j)));
+                if (all.calibration.fit_flags[j] & kids::reduce::fit_joint_required)
+                    EXPECT_NE(channels.flags(i,j), 0);
+            }
+    }
 }

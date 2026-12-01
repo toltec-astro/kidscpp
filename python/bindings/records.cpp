@@ -311,6 +311,7 @@ void bind_records(nb::module_ &m) {
   cModelParamsTable.def_ro("model", &kr::ModelParamsTable::model);
   cModelParamsTable.def_ro("accumlen", &kr::ModelParamsTable::accumlen);
   cModelParamsTable.def_ro("source", &kr::ModelParamsTable::source);
+  cModelParamsTable.def_ro("block", &kr::ModelParamsTable::block);
   cModelParamsTable.def_ro("fit_flags", &kr::ModelParamsTable::fit_flags);
   array_property(cModelParamsTable, "f_in_hz", &kr::ModelParamsTable::f_in_hz);
   array_property(cModelParamsTable, "parameters",
@@ -353,7 +354,11 @@ void bind_records(nb::module_ &m) {
       .value("nonfinite_input", kr::SampleFlag::nonfinite_input)
       .value("singular_response", kr::SampleFlag::singular_response)
       .value("nonfinite_output", kr::SampleFlag::nonfinite_output)
-      .value("invalid_model", kr::SampleFlag::invalid_model);
+      .value("invalid_model", kr::SampleFlag::invalid_model)
+      .value("recovery_failed", kr::SampleFlag::recovery_failed)
+      .value("condition_high", kr::SampleFlag::condition_high)
+      .value("outside_domain", kr::SampleFlag::outside_domain)
+      .value("unstable_response", kr::SampleFlag::unstable_response);
   nb::enum_<kr::ModelFlag>(m, "ModelFlag")
       .value("model_good", kr::ModelFlag::model_good)
       .value("nonphysical_model", kr::ModelFlag::nonphysical_model)
