@@ -278,7 +278,7 @@ struct formatter<tula::ceres_utils::Parameter<T>>
     auto format(const tula::ceres_utils::Parameter<T> &param,
                 FormatContext &ctx) const {
         auto it = ctx.out();
-        return format_to(it, "P({},value={},lower={},upper={},vary={})",
+        return fmt::format_to(it, "P({},value={},lower={},upper={},vary={})",
                          param.name, param.value, param.lower_bound,
                          param.upper_bound, param.vary);
     }
@@ -291,7 +291,7 @@ struct formatter<tula::ceres_utils::Parameters<T>>
     auto format(const tula::ceres_utils::Parameters<T> &params,
                 FormatContext &ctx) const {
         auto it = ctx.out();
-        return format_to(it, "Ps({})", params.params());
+        return fmt::format_to(it, "Ps({})", params.params());
     }
 };
 

@@ -1,73 +1,40 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.25)
 project(kidscpp
     DESCRIPTION
         "KIDs data processing for TolTEC"
     HOMEPAGE_URL
         "https://toltec-astro.github.io/kidscpp"
+    LANGUAGES CXX
     )
 
-# Fetch tula
-include(FetchContent)
-FetchContent_Declare(
-  tula
-  GIT_REPOSITORY https://github.com/toltec-astro/tula.git
-  GIT_TAG        "main"
+# Every dependency is an installed package, found as Kidscpp 3.x and
+# Citlali 4.2 find them: TulaCMake, the Tula components, and the libraries
+# Tula does not provide.
+include(GNUInstallDirs)
+
+find_package(TulaCMake 3 CONFIG REQUIRED)
+find_package(
+    tula 3.1 CONFIG REQUIRED
+    COMPONENTS
+        core
+        logging
+        yaml
+        ecsv
+        eigen
+        netcdf
+        enum
+        cli
+        perflibs
+        grppi
+        fitting
 )
-FetchContent_MakeAvailable(tula)
+find_package(re2 CONFIG REQUIRED)
+find_package(gram_savitzky_golay CONFIG REQUIRED)
 
-# Add the tula cmake modules
-set(CMAKE_MODULE_PATH "${tula_SOURCE_DIR}/tula_cmake/cmake" ${CMAKE_MODULE_PATH})
-include(common_settings)
-
-# Check if this project is embedded as sub project.
-if(NOT DEFINED KIDSCPP_STANDALONE)
-    if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
-        set(KIDSCPP_STANDALONE ON)
-    else()
-        set(KIDSCPP_STANDALONE OFF)
-    endif()
-endif()
-
-# Add the needed tula modules
-set(dep_libs tula::headers)
-
-include(perflibs)
-set(dep_libs ${dep_libs} tula::perflibs)
-
-include(logging)
-set(dep_libs ${dep_libs} tula::logging)
-
-include(Enum)
-set(dep_libs ${dep_libs} tula::Enum)
-
-include(Clipp)
-set(dep_libs ${dep_libs} tula::Clipp)
-
-include(Yaml)
-set(dep_libs ${dep_libs} tula::Yaml)
-
-include(NetCDFCXX4)
-set(dep_libs ${dep_libs} tula::NetCDFCXX4)
-
-include(Eigen3)
-set(dep_libs ${dep_libs} tula::Eigen3)
-
-include(Ceres)
-set(dep_libs ${dep_libs} tula::Ceres)
-
-include(Grppi)
-set(dep_libs ${dep_libs} tula::Grppi)
-
-include(Csv)
-set(dep_libs ${dep_libs} tula::Csv)
-
-include(Re2)
-set(dep_libs ${dep_libs} tula::Re2)
-
-include(GramSavgol)
-set(dep_libs ${dep_libs} tula::GramSavgol)
+set(KIDSCPP_VERSION "unknown" CACHE STRING "Version that kids --version prints.")
 
 add_library(kids STATIC)
+tula_cmake_target_defaults(TARGET kids)
 target_sources(kids
     PRIVATE
         # "src/kids/proc/proc.cpp"
@@ -82,61 +49,41 @@ target_sources(kids
         "src/kids/timestream/solverresult.cpp"
         )
 target_include_directories(kids PUBLIC "include")
-target_link_libraries(kids PUBLIC ${dep_libs})
-
-option(KIDS_WITH_PLOTTING "Enable plotting" OFF)
-if (KIDS_WITH_PLOTTING)
-
-    include(Matplotlibcpp)
-    target_link_libraries(kids PUBLIC tula::Matplotlibcpp)
-    target_compile_definitions(kids PUBLIC WITH_PLOTTING)
-endif()
-
+target_link_libraries(kids
+    PUBLIC
+        tula::core
+        tula::logging
+        tula::yaml
+        tula::ecsv
+        tula::eigen
+        tula::netcdf
+        tula::enum
+        tula::cli
+        tula::perflibs
+        tula::grppi
+        tula::fitting
+        re2::re2
+        gram_savitzky_golay::gram_savitzky_golay
+        )
+# The level of the tula_cmake logging module for Release builds.
+target_compile_definitions(kids PUBLIC LOGLEVEL=Debug)
 add_library(kids::kids ALIAS kids)
 
-## optional targets
-option(KIDS_BUILD_CLI "Build CLI" ON)
-if (KIDS_BUILD_CLI)
+# The kids program.
+set(config_header_dir "${CMAKE_CURRENT_BINARY_DIR}/config_header")
+string(TIMESTAMP KIDSCPP_BUILD_TIMESTAMP)
+configure_file(cmake/config.h.in "${config_header_dir}/kidscpp_config/config.h" @ONLY)
+configure_file(cmake/gitversion.h.in "${config_header_dir}/kidscpp_config/gitversion.h" @ONLY)
 
-    set(dep_libs kids::kids)
+add_executable(kids_cli)
+tula_cmake_target_defaults(TARGET kids_cli)
+target_sources(kids_cli
+    PRIVATE
+        "src/kids/cli/main.cpp"
+        )
+target_link_libraries(kids_cli PRIVATE kids::kids)
+target_include_directories(kids_cli PRIVATE "${config_header_dir}")
+set_property(TARGET kids_cli PROPERTY RULE_LAUNCH_COMPILE "\"${CMAKE_COMMAND}\" -E time")
+set_property(TARGET kids_cli PROPERTY OUTPUT_NAME kids)
 
-    include(Clipp)
-    set(dep_libs ${dep_libs} tula::Clipp)
-
-    add_executable(kids_cli)
-    target_sources(kids_cli
-        PRIVATE
-            "src/kids/cli/main.cpp"
-            )
-    target_link_libraries(kids_cli PRIVATE ${dep_libs})
-    target_include_directories(kids_cli PUBLIC "include")
-    set_property(TARGET kids_cli PROPERTY RULE_LAUNCH_COMPILE "\"${CMAKE_COMMAND}\" -E time")
-    set_property(TARGET kids_cli PROPERTY OUTPUT_NAME kids)
-endif()
-
-option(KIDS_BUILD_GUI "Build GUI" OFF)
-if (KIDS_BUILD_GUI)
-    add_subdirectory(src/kids/gui)
-endif()
-
-if (KIDSCPP_STANDALONE)
-    # Tests, examples, and docs
-    option(KIDSCPP_BUILD_TESTS "Build tests" ON)
-    if (KIDSCPP_BUILD_TESTS)
-        add_subdirectory(tests)
-    endif()
-
-    option(KIDSCPP_BUILD_EXAMPLES "Build example programs" OFF)
-    if (KIDSCPP_BUILD_EXAMPLES)
-        add_subdirectory(examples)
-    endif()
-
-    option(KIDSCPP_BUILD_DOC "Build docs" OFF)
-    if (KIDSCPP_BUILD_DOC)
-        include(docxgen_target)
-    endif()
-endif()
-
-# Create concfig headers
-generate_gitversion_header(${PROJECT_NAME})
-generate_config_header(${PROJECT_NAME})
+install(TARGETS kids_cli RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")

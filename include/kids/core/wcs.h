@@ -183,11 +183,11 @@ struct formatter<kids::wcs::FrameBase<Derived>, Char>
         // meta
         switch (spec) {
         case 's': {
-            it = format_to(it, "{}({}d{})[{}]", name, data.array_n_dim(),
+            it = fmt::format_to(it, "{}({}d{})[{}]", name, data.array_n_dim(),
                            data.world_n_dim(), data.array_shape());
         }
         case 'l': {
-            it = format_to(it, "wcs{}d name={} shape=[{}] coords_dim={}",
+            it = fmt::format_to(it, "wcs{}d name={} shape=[{}] coords_dim={}",
                            data.array_n_dim(), name, data.array_shape(),
                            data.world_n_dim());
         }

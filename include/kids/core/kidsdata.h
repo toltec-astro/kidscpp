@@ -272,7 +272,7 @@ struct formatter<kids::ToneAxis>
     template <typename FormatContext>
     auto format(const kids::ToneAxis &data, FormatContext &ctx) const {
         auto it = Base::format(data, ctx);
-        return it = format_to(it, " labels={}", data.row_labels());
+        return it = fmt::format_to(it, " labels={}", data.row_labels());
     }
 };
 template <>
@@ -308,14 +308,14 @@ struct formatter<kids::KidsData<kind_>>
         constexpr auto kind = Data::kind();
         if constexpr (tula::enum_utils::is_compound_v<kind>) {
             // format compound kind as variant
-            return format_to(it, "({}) {:0}", kind, data.variant());
+            return fmt::format_to(it, "({}) {:0}", kind, data.variant());
         } else {
             /// format simple kind type
             auto spec = spec_handler();
             // meta
             switch (spec) {
             case 's': {
-                it = format_to(it, "({})", kind);
+                it = fmt::format_to(it, "({})", kind);
                 if constexpr (data_traits::has_iqs) {
                     return format_member(it, "iqs", data.iqs());
                 } else if constexpr (data_traits::has_xs) {
@@ -324,7 +324,7 @@ struct formatter<kids::KidsData<kind_>>
             }
             case 'l': {
                 it =
-                    format_to(it, "kind={} meta={}", kind, data.meta.pformat());
+                    fmt::format_to(it, "kind={} meta={}", kind, data.meta.pformat());
                 bool sep = false;
                 if constexpr (data_traits::has_tones) {
                     it = format_member(it, "tones", data.tones(), &sep);
@@ -366,12 +366,12 @@ struct formatter<kids::KidsData<kind_>>
         switch (spec) {
         case 's': {
             if ((m.rows() == 1) || (m.cols() == 1)) {
-                return format_to(it, "[{}]", m.size());
+                return fmt::format_to(it, "[{}]", m.size());
             }
-            return format_to(it, "[{}, {}]", m.rows(), m.cols());
+            return fmt::format_to(it, "[{}, {}]", m.rows(), m.cols());
         }
         case 'l': {
-            it = format_to(it, fmt::runtime("{}{}={:r0}"), sep ? " " : "", name,
+            it = fmt::format_to(it, fmt::runtime("{}{}={:r0}"), sep ? " " : "", name,
                            m);
             // as soon as this it called, sep is set
             *sep = true;

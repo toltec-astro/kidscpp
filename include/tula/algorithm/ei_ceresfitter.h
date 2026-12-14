@@ -19,7 +19,7 @@ using ceres::CauchyLoss;
 using ceres::CostFunction;
 using ceres::Problem;
 using ceres::Solver;
-using ceres::SubsetParameterization;
+using ceres::SubsetManifold;
 
 /// @brief The mode of the evaluation
 /// @var Residual
@@ -161,9 +161,8 @@ struct Fitter {
             }
         }
         if (fixed_params.size() > 0) {
-            SubsetParameterization *sp =
-                new SubsetParameterization(NP, fixed_params);
-            problem->SetParameterization(params.data(), sp);
+            SubsetManifold *sm = new SubsetManifold(NP, fixed_params);
+            problem->SetManifold(params.data(), sm);
         }
         SPDLOG_TRACE("params init values: {}", params);
         SPDLOG_TRACE("fixed params: {}", fixed_params);

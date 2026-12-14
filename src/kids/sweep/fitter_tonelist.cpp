@@ -9,6 +9,7 @@
 #include <tula/algorithm/ei_numdiff.h>
 #include <tula/algorithm/ei_stats.h>
 #include <tula/ceres/core.h>
+#include <tula/filename.h>
 #include <tula/container.h>
 #include <tula/ecsv/table.h>
 #include <tula/eigen.h>
